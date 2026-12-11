@@ -8,14 +8,17 @@ import android.app.Service
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.IBinder
 import android.provider.MediaStore
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import java.io.File
 import java.util.concurrent.Executors
@@ -36,13 +39,12 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_DOWNLOAD -> {
-                val id = intent.getStringExtra(EXTRA_ID) ?: return START_NOT_STICKY
-                val url = intent.getStringExtra(EXTRA_URL) ?: return START_NOT_STICKY
+                val id = intent.getStringExtra(EXTRA_ID)
+                val url = intent.getStringExtra(EXTRA_URL)
                 val format = intent.getStringExtra(EXTRA_FORMAT) ?: "mp4"
                 val platform = intent.getStringExtra(EXTRA_PLATFORM) ?: "Mídia"
 
-                startForeground(
-                    FOREGROUND_NOTIFICATION_ID,
+                startForegroundCompat(
                     buildProgressNotification(
                         title = "Baixando de $platform",
                         text = "Preparando download...",
@@ -50,6 +52,14 @@ class DownloadService : Service() {
                         indeterminate = true,
                     ),
                 )
+
+                if (id.isNullOrBlank() || url.isNullOrBlank()) {
+                    if (activeDownloads.get() <= 0) {
+                        stopForegroundCompat()
+                        stopSelf()
+                    }
+                    return START_NOT_STICKY
+                }
 
                 activeDownloads.incrementAndGet()
                 executor.execute {
@@ -65,6 +75,24 @@ class DownloadService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(
+            this,
+            FOREGROUND_NOTIFICATION_ID,
+            notification,
+            serviceType,
+        )
+    }
+
+    private fun stopForegroundCompat() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -83,10 +111,31 @@ class DownloadService : Service() {
         var lastNotifiedAt = 0L
         var lastNotifiedPercent = -1
 
+        val normalizedFormat = if (format.equals("audio", ignoreCase = true) ||
+            format.equals("mp3", ignoreCase = true)
+        ) {
+            "audio"
+        } else {
+            "mp4"
+        }
+
         try {
+            DownloadHistoryStore.updateDownloadState(
+                context = applicationContext,
+                id = id,
+                url = url,
+                platform = platform,
+                format = normalizedFormat,
+                status = "downloading",
+                progress = 0.0,
+            )
+
             DownloadEventBus.emit(
                 mapOf(
                     "id" to id,
+                    "url" to url,
+                    "platform" to platform,
+                    "format" to normalizedFormat,
                     "status" to "downloading",
                     "progress" to 0.0,
                     "etaSeconds" to 0L,
@@ -97,7 +146,7 @@ class DownloadService : Service() {
                 context = applicationContext,
                 id = id,
                 url = url,
-                format = format,
+                format = normalizedFormat,
             ) { progress, etaSeconds, _ ->
                 val normalized = if (progress >= 0f) (progress / 100f).coerceIn(0f, 1f) else 0f
                 val percent = (normalized * 100).toInt()
@@ -105,6 +154,9 @@ class DownloadService : Service() {
                 DownloadEventBus.emit(
                     mapOf(
                         "id" to id,
+                        "url" to url,
+                        "platform" to platform,
+                        "format" to normalizedFormat,
                         "status" to "downloading",
                         "progress" to normalized.toDouble(),
                         "etaSeconds" to etaSeconds,
@@ -131,9 +183,24 @@ class DownloadService : Service() {
             val saved = saveToPublicDownloads(result.file)
             result.file.parentFile?.deleteRecursively()
 
+            DownloadHistoryStore.updateDownloadState(
+                context = applicationContext,
+                id = id,
+                url = url,
+                platform = platform,
+                format = normalizedFormat,
+                status = "completed",
+                progress = 1.0,
+                title = result.title,
+                filePath = saved.filePath,
+            )
+
             DownloadEventBus.emit(
                 mapOf(
                     "id" to id,
+                    "url" to url,
+                    "platform" to platform,
+                    "format" to normalizedFormat,
                     "status" to "completed",
                     "progress" to 1.0,
                     "etaSeconds" to 0L,
@@ -149,11 +216,27 @@ class DownloadService : Service() {
                 contentUri = saved.contentUri,
                 mimeType = saved.mimeType,
             )
-        } catch (e: Exception) {
-            val message = e.localizedMessage ?: "Falha ao baixar mídia."
+        } catch (t: Throwable) {
+            Log.e(TAG, "Erro no download $id ($url)", t)
+            val message = (t.localizedMessage ?: t.message ?: t.javaClass.simpleName)
+                .take(240)
+                .ifBlank { "Falha ao baixar mídia." }
+            DownloadHistoryStore.updateDownloadState(
+                context = applicationContext,
+                id = id,
+                url = url,
+                platform = platform,
+                format = normalizedFormat,
+                status = "failed",
+                progress = 0.0,
+                errorMessage = message,
+            )
             DownloadEventBus.emit(
                 mapOf(
                     "id" to id,
+                    "url" to url,
+                    "platform" to platform,
+                    "format" to normalizedFormat,
                     "status" to "failed",
                     "progress" to 0.0,
                     "etaSeconds" to 0L,
@@ -167,12 +250,7 @@ class DownloadService : Service() {
             )
         } finally {
             if (activeDownloads.decrementAndGet() <= 0) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    stopForeground(true)
-                }
+                stopForegroundCompat()
                 stopSelf()
             }
         }
@@ -366,6 +444,7 @@ class DownloadService : Service() {
     }
 
     companion object {
+        private const val TAG = "DownloadService"
         private const val CHANNEL_PROGRESS_ID = "baixa_ai_download_progress"
         private const val CHANNEL_COMPLETE_ID = "baixa_ai_download_complete"
         private const val FOREGROUND_NOTIFICATION_ID = 1001
@@ -391,7 +470,12 @@ class DownloadService : Service() {
                 putExtra(EXTRA_FORMAT, format)
                 putExtra(EXTRA_PLATFORM, platform)
             }
-            ContextCompat.startForegroundService(context, intent)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {
+                Log.e(TAG, "Falha ao iniciar ForegroundService, tentando startService", e)
+                runCatching { context.startService(intent) }
+            }
         }
 
         fun cancelDownload(context: Context, id: String) {

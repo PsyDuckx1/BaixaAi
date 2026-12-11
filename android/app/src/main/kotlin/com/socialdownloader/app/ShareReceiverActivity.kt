@@ -39,13 +39,22 @@ class ShareReceiverActivity : Activity() {
     }
 
     private fun handleIncomingIntent(intent: Intent) {
-        if (intent.action != Intent.ACTION_SEND || intent.type != "text/plain") {
+        val isSend = intent.action == Intent.ACTION_SEND
+        val isText = intent.type == null || intent.type?.startsWith("text/") == true
+        if (!isSend || !isText) {
             finish()
             return
         }
 
+        val clipText = intent.clipData
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(this)
+            ?.toString()
+
         val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
             ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            ?: clipText
             ?: ""
 
         val parsed = UrlSanitizer.parse(sharedText)
@@ -143,7 +152,7 @@ class ShareReceiverActivity : Activity() {
             backgroundColor = Color.parseColor("#4A4458"),
             textColor = Color.parseColor("#E8DEF8"),
         ) {
-            startDownloadAndClose(url = url, platform = platform, format = "mp3")
+            startDownloadAndClose(url = url, platform = platform, format = "audio")
         }
 
         val mp4Params = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
@@ -225,7 +234,7 @@ class ShareReceiverActivity : Activity() {
             platform = platform,
         )
 
-        val formatLabel = if (format == "mp3") "áudio" else "MP4"
+        val formatLabel = if (format == "audio" || format == "mp3") "áudio" else "MP4"
         Toast.makeText(
             applicationContext,
             "Baixando $formatLabel ($platform)...",
@@ -244,7 +253,7 @@ class ShareReceiverActivity : Activity() {
             val json = JSONObject(raw)
             val autoDownload = json.optBoolean("autoDownloadOnShare", true)
             val rawFormat = json.optString("defaultFormat", "mp4")
-            val format = if (rawFormat == "mp3") "mp3" else "mp4"
+            val format = if (rawFormat == "audio" || rawFormat == "mp3") "audio" else "mp4"
             ShareSettings(
                 autoDownloadOnShare = autoDownload,
                 defaultFormat = format,

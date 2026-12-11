@@ -10,6 +10,9 @@ class DownloadProgressEvent {
     required this.status,
     required this.progress,
     this.etaSeconds = 0,
+    this.url,
+    this.platform,
+    this.format,
     this.title,
     this.filePath,
     this.errorMessage,
@@ -19,16 +22,23 @@ class DownloadProgressEvent {
   final DownloadStatus status;
   final double progress;
   final int etaSeconds;
+  final String? url;
+  final String? platform;
+  final MediaFormat? format;
   final String? title;
   final String? filePath;
   final String? errorMessage;
 
   factory DownloadProgressEvent.fromMap(Map<dynamic, dynamic> map) {
+    final rawFormat = map['format'] as String?;
     return DownloadProgressEvent(
       id: map['id'] as String? ?? '',
       status: DownloadStatus.fromString(map['status'] as String?),
       progress: ((map['progress'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 1.0),
       etaSeconds: (map['etaSeconds'] as num?)?.toInt() ?? 0,
+      url: map['url'] as String?,
+      platform: map['platform'] as String?,
+      format: rawFormat != null ? MediaFormat.fromString(rawFormat) : null,
       title: map['title'] as String?,
       filePath: map['filePath'] as String?,
       errorMessage: map['errorMessage'] as String?,

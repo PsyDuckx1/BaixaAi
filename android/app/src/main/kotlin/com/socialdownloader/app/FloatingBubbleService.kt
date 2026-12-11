@@ -8,13 +8,17 @@ import android.app.Service
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -22,17 +26,24 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.util.concurrent.Executors
 import kotlin.math.abs
 
 class FloatingBubbleService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var bubbleParams: WindowManager.LayoutParams
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val ioExecutor = Executors.newSingleThreadExecutor()
     private var bubbleView: View? = null
     private var cardView: View? = null
     private var isExpanded = false
@@ -45,18 +56,21 @@ class FloatingBubbleService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
         }
+
+        startForegroundCompat(buildNotification())
 
         if (!Settings.canDrawOverlays(this)) {
+            stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification())
         if (bubbleView == null && cardView == null) {
-            showBubble()
+            mainHandler.post { showBubble() }
         }
         return START_STICKY
     }
@@ -64,6 +78,8 @@ class FloatingBubbleService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        ioExecutor.shutdownNow()
         removeViewSafely(bubbleView)
         removeViewSafely(cardView)
         bubbleView = null
@@ -71,14 +87,30 @@ class FloatingBubbleService : Service() {
         super.onDestroy()
     }
 
+    private fun startForegroundCompat(notification: Notification) {
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+    }
+
+    private fun stopForegroundCompat() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    }
+
     private fun showBubble() {
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
             return
         }
+        hideKeyboard(cardView)
         removeViewSafely(cardView)
         cardView = null
         isExpanded = false
+
+        if (bubbleView != null) return
 
         val size = dp(52)
         val metrics = resources.displayMetrics
@@ -99,7 +131,15 @@ class FloatingBubbleService : Service() {
 
         val view = createBubbleView()
         bubbleView = view
-        windowManager.addView(view, bubbleParams)
+        runCatching { windowManager.addView(view, bubbleParams) }
+    }
+
+    private fun scheduleExpandMiniCard() {
+        mainHandler.post { expandMiniCard() }
+    }
+
+    private fun scheduleCollapseToBubble() {
+        mainHandler.post { collapseToBubble() }
     }
 
     private fun expandMiniCard() {
@@ -109,11 +149,12 @@ class FloatingBubbleService : Service() {
         removeViewSafely(bubbleView)
         bubbleView = null
 
-        val card = createMiniCardView()
+        val (card, urlInput) = createMiniCardView()
         cardView = card
 
+        val margin = dp(20)
         val cardParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            resources.displayMetrics.widthPixels - (margin * 2),
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -121,13 +162,31 @@ class FloatingBubbleService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.CENTER
-            val margin = dp(20)
-            horizontalMargin = 0f
-            width = resources.displayMetrics.widthPixels - (margin * 2)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
         }
 
-        windowManager.addView(card, cardParams)
-        card.requestFocus()
+        val added = runCatching { windowManager.addView(card, cardParams) }.isSuccess
+        if (!added) {
+            cardView = null
+            isExpanded = false
+            showBubble()
+            return
+        }
+
+        urlInput.requestFocus()
+        mainHandler.postDelayed(
+            {
+                if (!isExpanded || cardView !== card) return@postDelayed
+                val clip = readClipboardText()
+                val parsed = UrlSanitizer.parse(clip)
+                if (parsed != null && urlInput.text.isNullOrBlank()) {
+                    urlInput.setText(parsed.url)
+                    urlInput.setSelection(urlInput.text.length)
+                }
+            },
+            150L,
+        )
     }
 
     private fun collapseToBubble() {
@@ -191,7 +250,7 @@ class FloatingBubbleService : Service() {
 
                     MotionEvent.ACTION_UP -> {
                         if (!dragging) {
-                            expandMiniCard()
+                            scheduleExpandMiniCard()
                         } else {
                             val metrics = resources.displayMetrics
                             val midX = (metrics.widthPixels - size) / 2
@@ -211,11 +270,11 @@ class FloatingBubbleService : Service() {
         }
     }
 
-    private fun createMiniCardView(): View {
+    private fun createMiniCardView(): Pair<View, EditText> {
         val card = object : LinearLayout(this) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    collapseToBubble()
+                    scheduleCollapseToBubble()
                     return true
                 }
                 return super.dispatchKeyEvent(event)
@@ -233,7 +292,7 @@ class FloatingBubbleService : Service() {
             }
             setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_OUTSIDE) {
-                    collapseToBubble()
+                    scheduleCollapseToBubble()
                     true
                 } else {
                     false
@@ -263,8 +322,8 @@ class FloatingBubbleService : Service() {
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#CAC4D0"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            setOnClickListener { collapseToBubble() }
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setOnClickListener { scheduleCollapseToBubble() }
         }
 
         headerRow.addView(titleView)
@@ -272,31 +331,94 @@ class FloatingBubbleService : Service() {
         card.addView(headerRow)
 
         val subtitleView = TextView(this).apply {
-            text = "Colar e baixar da área de transferência"
+            text = "Cole o link abaixo ou toque em Colar"
             setTextColor(Color.parseColor("#CAC4D0"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(0, dp(6), 0, dp(16))
+            setPadding(0, dp(6), 0, dp(10))
         }
         card.addView(subtitleView)
+
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val urlInput = EditText(this).apply {
+            hint = "https://..."
+            setHintTextColor(Color.parseColor("#938F99"))
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2B2930"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.parseColor("#49454F"))
+            }
+        }
+
+        val errorView = TextView(this).apply {
+            setTextColor(Color.parseColor("#F2B8B5"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, dp(6), 0, 0)
+            visibility = View.GONE
+        }
+
+        val pasteButton = createActionButton(
+            label = "Colar",
+            backgroundColor = Color.parseColor("#4A4458"),
+            textColor = Color.parseColor("#E8DEF8"),
+        ) {
+            urlInput.requestFocus()
+            val clip = readClipboardText()
+            if (clip.isBlank()) {
+                errorView.text = "Área de transferência vazia. Toque e segure no campo para colar."
+                errorView.visibility = View.VISIBLE
+            } else {
+                val parsed = UrlSanitizer.parse(clip)
+                urlInput.setText(parsed?.url ?: clip)
+                urlInput.setSelection(urlInput.text.length)
+                errorView.visibility = View.GONE
+            }
+        }
+
+        val inputParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            marginEnd = dp(8)
+        }
+        val pasteParams = LinearLayout.LayoutParams(dp(72), dp(44))
+        inputRow.addView(urlInput, inputParams)
+        inputRow.addView(pasteButton, pasteParams)
+        card.addView(inputRow)
+        card.addView(errorView)
+
+        val spacer = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(14),
+            )
+        }
+        card.addView(spacer)
 
         val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
 
         val mp4Button = createActionButton(
-            label = "Colar e Baixar MP4",
+            label = "Baixar MP4",
             backgroundColor = Color.parseColor("#6750A4"),
             textColor = Color.WHITE,
         ) {
-            pasteAndDownload("mp4")
+            triggerDownload(urlInput, errorView, "mp4")
         }
 
         val audioButton = createActionButton(
-            label = "Colar e Baixar Áudio",
+            label = "Só Áudio",
             backgroundColor = Color.parseColor("#2B2930"),
             textColor = Color.parseColor("#E6E1E5"),
         ) {
-            pasteAndDownload("mp3")
+            triggerDownload(urlInput, errorView, "audio")
         }
 
         val mp4Params = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
@@ -309,7 +431,7 @@ class FloatingBubbleService : Service() {
         actionsRow.addView(audioButton, audioParams)
         card.addView(actionsRow)
 
-        return card
+        return Pair(card, urlInput)
     }
 
     private fun createActionButton(
@@ -332,51 +454,68 @@ class FloatingBubbleService : Service() {
         }
     }
 
-    private fun pasteAndDownload(format: String) {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clipText = clipboard.primaryClip
-            ?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)
-            ?.coerceToText(this)
-            ?.toString()
-            .orEmpty()
+    private fun readClipboardText(): String {
+        return runCatching {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(this)
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+        }.getOrDefault("")
+    }
 
-        val parsed = UrlSanitizer.parse(clipText)
+    private fun triggerDownload(urlInput: EditText, errorView: TextView, format: String) {
+        val rawText = urlInput.text?.toString()?.trim().orEmpty().ifBlank {
+            readClipboardText()
+        }
+
+        val parsed = UrlSanitizer.parse(rawText)
         if (parsed == null) {
-            Toast.makeText(
-                applicationContext,
-                "Nenhum link válido encontrado na área de transferência.",
-                Toast.LENGTH_SHORT,
-            ).show()
-            collapseToBubble()
+            errorView.text = "Cole um link válido antes de baixar."
+            errorView.visibility = View.VISIBLE
             return
         }
 
+        errorView.visibility = View.GONE
         val downloadId = (System.currentTimeMillis() * 1000L).toString()
-        DownloadHistoryStore.persistQueuedDownload(
-            context = applicationContext,
-            id = downloadId,
-            url = parsed.url,
-            platform = parsed.platform,
-            format = format,
-        )
+        val appContext = applicationContext
 
-        DownloadService.startDownload(
-            context = applicationContext,
-            id = downloadId,
-            url = parsed.url,
-            format = format,
-            platform = parsed.platform,
-        )
+        ioExecutor.execute {
+            DownloadHistoryStore.persistQueuedDownload(
+                context = appContext,
+                id = downloadId,
+                url = parsed.url,
+                platform = parsed.platform,
+                format = format,
+            )
+            DownloadService.startDownload(
+                context = appContext,
+                id = downloadId,
+                url = parsed.url,
+                format = format,
+                platform = parsed.platform,
+            )
+        }
 
-        val formatLabel = if (format == "mp3") "áudio" else "MP4"
+        val formatLabel = if (format == "audio") "áudio" else "MP4"
         Toast.makeText(
             applicationContext,
             "Baixando $formatLabel (${parsed.platform})...",
             Toast.LENGTH_SHORT,
         ).show()
 
-        collapseToBubble()
+        scheduleCollapseToBubble()
+    }
+
+    private fun hideKeyboard(view: View?) {
+        val target = view ?: return
+        runCatching {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(target.windowToken, 0)
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -434,8 +573,8 @@ class FloatingBubbleService : Service() {
     }
 
     private fun removeViewSafely(view: View?) {
-        if (view != null) {
-            runCatching { windowManager.removeViewImmediate(view) }
+        if (view != null && view.isAttachedToWindow) {
+            runCatching { windowManager.removeView(view) }
         }
     }
 

@@ -69,7 +69,9 @@ object YtdlpEngine {
             addOption("--restrict-filenames")
             addOption("-o", "${workDir.absolutePath}/%(title).80s [%(id)s].%(ext)s")
 
-            if (format == "audio") {
+            val isAudio = format.equals("audio", ignoreCase = true) ||
+                format.equals("mp3", ignoreCase = true)
+            if (isAudio) {
                 addOption("-x")
                 addOption("--audio-format", "mp3")
                 addOption("--audio-quality", "0")

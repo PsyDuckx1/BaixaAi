@@ -72,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshDownloads() async {
-    final downloads = await _storage.loadDownloads();
+    final downloads = await _storage.loadDownloads(reload: true);
     if (!mounted) return;
     setState(() {
       _downloads = downloads;
@@ -168,7 +168,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _onDownloadProgress(DownloadProgressEvent event) async {
     final index = _downloads.indexWhere((d) => d.id == event.id);
-    if (index == -1) return;
+    if (index == -1) {
+      if (event.url != null && event.url!.isNotEmpty) {
+        final platform = event.platform ?? 'Mídia';
+        final created = DownloadItem(
+          id: event.id,
+          url: event.url!,
+          title: (event.title != null && event.title!.isNotEmpty)
+              ? event.title!
+              : '$platform • ${event.url!}',
+          platform: platform,
+          format: event.format ?? MediaFormat.mp4,
+          status: event.status,
+          progress: event.progress,
+          filePath: event.filePath,
+          createdAt: DateTime.now(),
+          errorMessage: event.status == DownloadStatus.failed
+              ? event.errorMessage
+              : null,
+        );
+        if (!mounted) return;
+        setState(() {
+          _downloads = [created, ..._downloads];
+        });
+        if (event.status == DownloadStatus.completed ||
+            event.status == DownloadStatus.failed) {
+          await _storage.upsertDownload(created);
+        }
+      } else {
+        await _refreshDownloads();
+      }
+      return;
+    }
 
     final current = _downloads[index];
     final next = current.copyWith(

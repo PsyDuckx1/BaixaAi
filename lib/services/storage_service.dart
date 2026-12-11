@@ -17,8 +17,11 @@ class StorageService {
     return _prefs ??= await SharedPreferences.getInstance();
   }
 
-  Future<List<DownloadItem>> loadDownloads() async {
+  Future<List<DownloadItem>> loadDownloads({bool reload = false}) async {
     final prefs = await _getPrefs();
+    if (reload) {
+      await prefs.reload();
+    }
     final raw = prefs.getString(_downloadsKey);
     if (raw == null || raw.isEmpty) {
       return [];

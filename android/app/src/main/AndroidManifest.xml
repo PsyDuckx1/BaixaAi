@@ -11,7 +11,8 @@
     <application
         android:label="BaixaAi"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:extractNativeLibs="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -36,16 +37,17 @@
         </activity>
         <activity
             android:name=".ShareReceiverActivity"
+            android:label="BaixaAi"
+            android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:theme="@style/ShareOverlayTheme"
-            android:taskAffinity=""
-            android:launchMode="singleInstance"
-            android:excludeFromRecents="true"
-            android:noHistory="true">
-            <intent-filter>
+            android:taskAffinity="com.socialdownloader.app.share"
+            android:excludeFromRecents="true">
+            <intent-filter android:label="BaixaAi">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="text/*" />
             </intent-filter>
         </activity>
         <service
