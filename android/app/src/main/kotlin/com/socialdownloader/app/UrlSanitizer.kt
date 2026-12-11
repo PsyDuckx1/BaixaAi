@@ -52,9 +52,7 @@ object UrlSanitizer {
         if (candidate == null && !trimmed.contains(Regex("\\s")) && trimmed.contains('.')) {
             candidate = "https://$trimmed"
         }
-        if (candidate == null) return null
-
-        var value = candidate
+        var value: String = candidate ?: return null
         while (value.isNotEmpty()) {
             val last = value.last()
             if (last in trailingPunctuation) {
