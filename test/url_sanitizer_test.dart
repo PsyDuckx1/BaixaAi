@@ -23,9 +23,9 @@ void main() {
       expect(fx?.platform, 'X/Twitter');
     });
 
-    test('limpa igsh e utm_* do Instagram', () {
+    test('limpa igsh, hvrq e utm_* do Instagram', () {
       const raw =
-          'https://www.instagram.com/reel/C8abc123/?igsh=MzRlODBiNWFlZA==&utm_source=ig_web_copy_link';
+          'https://www.instagram.com/reel/C8abc123/?igsh=MzRlODBiNWFlZA==&hvrq=MXhxbR1NG5kc3prbg%3D%3D&utm_source=ig_web_copy_link';
       final result = UrlSanitizer.parse(raw);
 
       expect(result, isNotNull);

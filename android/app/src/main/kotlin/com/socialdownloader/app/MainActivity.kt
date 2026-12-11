@@ -98,6 +98,13 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "ensureYtdlpUpdated" -> {
+                    updateExecutor.execute {
+                        val status = YtdlpEngine.ensureUpdatedIfNeeded(applicationContext)
+                        mainHandler.post { result.success(status) }
+                    }
+                }
+
                 "hasOverlayPermission" -> {
                     result.success(Settings.canDrawOverlays(this))
                 }

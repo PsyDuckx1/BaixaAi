@@ -30,8 +30,8 @@ O build do APK Android (`arm64`) é automatizado pelo workflow [`.github/workflo
 
 1. Acesse a aba **Actions** do repositório no GitHub.
 2. Selecione o workflow **Build Android APK** e abra a execução mais recente (ou clique em **Run workflow** para disparar um novo build).
-3. Na seção **Artifacts** no final da página da execução, baixe **`SocialDownloader.apk`**.
-4. Extraia o arquivo `.zip` baixado pelo GitHub e instale o `SocialDownloader.apk` no seu dispositivo Android (habilitando a instalação de fontes desconhecidas, se solicitado).
+3. Na seção **Artifacts** no final da página da execução, baixe **`BaixaAi.apk`**.
+4. Extraia o arquivo `.zip` baixado pelo GitHub e instale o `BaixaAi.apk` no seu dispositivo Android (habilitando a instalação de fontes desconhecidas, se solicitado).
 
 ## Desenvolvimento e Validação
 ```bash

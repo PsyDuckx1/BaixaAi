@@ -43,11 +43,11 @@ jobs:
         run: flutter build apk --release --target-platform android-arm64
 
       - name: Prepare APK artifact
-        run: cp build/app/outputs/flutter-apk/app-release.apk SocialDownloader.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk BaixaAi.apk
 
-      - name: Upload SocialDownloader.apk
+      - name: Upload BaixaAi.apk
         uses: actions/upload-artifact@v4
         with:
-          name: SocialDownloader.apk
-          path: SocialDownloader.apk
+          name: BaixaAi.apk
+          path: BaixaAi.apk
           if-no-files-found: error

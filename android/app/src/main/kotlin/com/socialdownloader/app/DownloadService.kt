@@ -218,9 +218,7 @@ class DownloadService : Service() {
             )
         } catch (t: Throwable) {
             Log.e(TAG, "Erro no download $id ($url)", t)
-            val message = (t.localizedMessage ?: t.message ?: t.javaClass.simpleName)
-                .take(240)
-                .ifBlank { "Falha ao baixar mídia." }
+            val message = extractReadableError(t)
             DownloadHistoryStore.updateDownloadState(
                 context = applicationContext,
                 id = id,
@@ -268,7 +266,7 @@ class DownloadService : Service() {
             ?: if (ext == "mp3" || ext == "m4a") "audio/mpeg" else "video/mp4"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/SocialDownloader"
+            val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/BaixaAi"
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, sourceFile.name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
@@ -298,7 +296,7 @@ class DownloadService : Service() {
             @Suppress("DEPRECATION")
             val publicDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "SocialDownloader",
+                "BaixaAi",
             )
             val publicFile = File(publicDir, sourceFile.name)
             val resolvedPath = if (publicFile.exists()) publicFile.absolutePath else uri.toString()
@@ -312,7 +310,7 @@ class DownloadService : Service() {
             @Suppress("DEPRECATION")
             val targetDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "SocialDownloader",
+                "BaixaAi",
             ).apply { mkdirs() }
 
             val targetFile = File(targetDir, sourceFile.name)
@@ -484,6 +482,36 @@ class DownloadService : Service() {
                 putExtra(EXTRA_ID, id)
             }
             context.startService(intent)
+        }
+
+        private val errorPrefixRegex = Regex("^ERROR:\\s*", RegexOption.IGNORE_CASE)
+
+        fun extractReadableError(t: Throwable): String {
+            val raw = (t.localizedMessage ?: t.message ?: t.javaClass.simpleName).trim()
+            if (raw.isEmpty()) return "Falha ao baixar mídia."
+
+            val lines = raw.lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
+            val errorLines = lines.filter { it.startsWith("ERROR:", ignoreCase = true) }
+            if (errorLines.isNotEmpty()) {
+                return errorLines
+                    .joinToString(" ") { it.replaceFirst(errorPrefixRegex, "") }
+                    .take(400)
+                    .ifBlank { "Falha ao baixar mídia." }
+            }
+
+            val nonWarningLines = lines.filterNot { line ->
+                line.startsWith("WARNING:", ignoreCase = true) ||
+                    line.contains("older than 90 days", ignoreCase = true) ||
+                    line.contains("yt-dlp --update", ignoreCase = true) ||
+                    line.contains("strongly recommended", ignoreCase = true)
+            }
+            val chosen = if (nonWarningLines.isNotEmpty()) nonWarningLines else lines
+            return chosen.joinToString(" ")
+                .take(400)
+                .ifBlank { "Falha ao baixar mídia." }
         }
     }
 }

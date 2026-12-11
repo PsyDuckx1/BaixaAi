@@ -32,7 +32,7 @@ Objetivo: App Android bonito, rápido e sem anúncios para baixar vídeos e áud
 - Implementar em Kotlin:
   - `YtdlpEngine.kt`: inicialização única do `YoutubeDL` + `FFmpeg`, método para atualizar `yt-dlp` (`updateYoutubeDL`), e execução de download com callback de progresso.
   - `DownloadService.kt`: Foreground Service com notificação de progresso em tempo real e notificação de conclusão (abrindo o vídeo ao tocar).
-  - Salvar arquivos finais na pasta pública `Downloads/SocialDownloader` (usando `MediaStore` no Android 10+ para aparecer direto na Galeria/Arquivos).
+  - Salvar arquivos finais na pasta pública `Downloads/BaixaAi` (usando `MediaStore` no Android 10+ para aparecer direto na Galeria/Arquivos).
   - Conectar `MethodChannel` (`com.socialdownloader/ytdlp`) e `EventChannel` (`com.socialdownloader/ytdlp_progress`) no `MainActivity.kt`.
 - Conectar `lib/services/downloader_service.dart` ao canal nativo (mantendo interface testável para testes Dart).
 
@@ -73,7 +73,7 @@ Objetivo: App Android bonito, rápido e sem anúncios para baixar vídeos e áud
 - Criar `.github/workflows/build-android-apk.yml`:
   - Triggers: `workflow_dispatch` e `push` na `main` com `paths-ignore: ['**.md']`.
   - Passos: `actions/checkout@v4`, `actions/setup-java@v4` (Java 17), `subosito/flutter-action@v2`, `flutter pub get`, `flutter analyze`, `flutter test`, `flutter build apk --release --target-platform android-arm64`.
-  - Upload do artifact `SocialDownloader.apk`.
+  - Upload do artifact `BaixaAi.apk`.
 - Revisar `README.md` com instruções de uso, permissões e como baixar o APK pelo GitHub Actions.
 - Rodar `flutter analyze` e `flutter test` finais.
 

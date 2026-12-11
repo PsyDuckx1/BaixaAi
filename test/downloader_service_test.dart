@@ -48,6 +48,23 @@ void main() {
     expect(updateResult, 'DONE');
   });
 
+  test('envia ensureYtdlpUpdated pelo MethodChannel', () async {
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'ensureYtdlpUpdated') return 'SKIPPED';
+      return null;
+    });
+
+    final service = DownloaderService();
+    final result = await service.ensureYtdlpUpdated();
+
+    expect(calls.length, 1);
+    expect(calls.first.method, 'ensureYtdlpUpdated');
+    expect(result, 'SKIPPED');
+  });
+
   test('envia métodos da bolinha flutuante pelo MethodChannel', () async {
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -80,7 +97,7 @@ void main() {
       'progress': 1.2,
       'etaSeconds': 0,
       'title': 'Video Teste',
-      'filePath': '/storage/emulated/0/Download/SocialDownloader/video.mp4',
+      'filePath': '/storage/emulated/0/Download/BaixaAi/video.mp4',
     });
 
     expect(event.id, 'dl-2');
@@ -90,7 +107,7 @@ void main() {
     expect(event.title, 'Video Teste');
     expect(
       event.filePath,
-      '/storage/emulated/0/Download/SocialDownloader/video.mp4',
+      '/storage/emulated/0/Download/BaixaAi/video.mp4',
     );
   });
 }

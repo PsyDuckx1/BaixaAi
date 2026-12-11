@@ -41,6 +41,9 @@ class UrlSanitizer {
     'mc_cid',
     'mc_eid',
     'mibextid',
+    'hvrq',
+    'ig_rid',
+    'ig_mid',
   };
 
   static const Set<String> _trailingPunctuation = {

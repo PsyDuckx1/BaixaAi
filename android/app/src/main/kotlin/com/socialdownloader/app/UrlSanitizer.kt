@@ -38,6 +38,9 @@ object UrlSanitizer {
         "mc_cid",
         "mc_eid",
         "mibextid",
+        "hvrq",
+        "ig_rid",
+        "ig_mid",
     )
 
     private val trailingPunctuation = setOf(

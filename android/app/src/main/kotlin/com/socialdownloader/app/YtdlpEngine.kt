@@ -3,6 +3,7 @@ package com.socialdownloader.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -23,9 +24,17 @@ object DownloadEventBus {
 }
 
 object YtdlpEngine {
+    private const val TAG = "YtdlpEngine"
+    private const val PREFS_NAME = "baixa_ai_ytdlp_prefs"
+    private const val KEY_LAST_UPDATE_SUCCESS_MS = "last_ytdlp_update_success_ms"
+    private const val KEY_LAST_UPDATE_ATTEMPT_MS = "last_ytdlp_update_attempt_ms"
+    private const val UPDATE_SUCCESS_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    private const val UPDATE_RETRY_INTERVAL_MS = 60L * 60L * 1000L
+
     @Volatile
     private var initialized = false
     private val initLock = Any()
+    private val updateLock = Any()
 
     data class DownloadResult(
         val file: File,
@@ -45,8 +54,40 @@ object YtdlpEngine {
 
     fun update(context: Context): String {
         ensureInitialized(context)
-        val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext)
-        return status?.name ?: "ALREADY_UP_TO_DATE"
+        val appContext = context.applicationContext
+        synchronized(updateLock) {
+            val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            prefs.edit().putLong(KEY_LAST_UPDATE_ATTEMPT_MS, now).apply()
+
+            val status = YoutubeDL.getInstance().updateYoutubeDL(
+                appContext,
+                YoutubeDL.UpdateChannel.STABLE,
+            )
+            prefs.edit().putLong(KEY_LAST_UPDATE_SUCCESS_MS, System.currentTimeMillis()).apply()
+            return status?.name ?: "ALREADY_UP_TO_DATE"
+        }
+    }
+
+    fun ensureUpdatedIfNeeded(context: Context): String {
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val lastSuccess = prefs.getLong(KEY_LAST_UPDATE_SUCCESS_MS, 0L)
+        if (lastSuccess > 0L && now - lastSuccess < UPDATE_SUCCESS_INTERVAL_MS) {
+            return "SKIPPED"
+        }
+        val lastAttempt = prefs.getLong(KEY_LAST_UPDATE_ATTEMPT_MS, 0L)
+        if (lastAttempt > 0L && now - lastAttempt < UPDATE_RETRY_INTERVAL_MS) {
+            return "SKIPPED"
+        }
+
+        return runCatching {
+            update(appContext)
+        }.getOrElse { error ->
+            Log.w(TAG, "Falha ao atualizar yt-dlp automaticamente; usando versão local.", error)
+            "FAILED"
+        }
     }
 
     fun download(
@@ -57,6 +98,7 @@ object YtdlpEngine {
         onProgress: (progress: Float, etaSeconds: Long, line: String) -> Unit,
     ): DownloadResult {
         ensureInitialized(context)
+        ensureUpdatedIfNeeded(context)
 
         val workDir = File(context.cacheDir, "ytdlp/$id").apply {
             if (exists()) deleteRecursively()

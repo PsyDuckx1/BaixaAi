@@ -9,12 +9,14 @@ class DownloadItemCard extends StatelessWidget {
     required this.onOpen,
     required this.onShare,
     required this.onDelete,
+    this.onRetry,
   });
 
   final DownloadItem item;
   final VoidCallback onOpen;
   final VoidCallback onShare;
   final VoidCallback onDelete;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -107,12 +109,23 @@ class DownloadItemCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 item.errorMessage!,
-                maxLines: 2,
+                maxLines: 5,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.error,
                 ),
               ),
+              if (onRetry != null) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Tentar novamente'),
+                  ),
+                ),
+              ],
             ],
             if (item.status == DownloadStatus.completed &&
                 item.filePath != null &&

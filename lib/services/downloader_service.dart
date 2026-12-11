@@ -60,6 +60,8 @@ abstract class DownloaderClient {
 
   Future<String> updateYtdlp();
 
+  Future<String> ensureYtdlpUpdated();
+
   Future<bool> hasOverlayPermission();
 
   Future<bool> startFloatingBubble();
@@ -118,6 +120,13 @@ class DownloaderService implements DownloaderClient {
   Future<String> updateYtdlp() async {
     final result = await _methodChannel.invokeMethod<String>('updateYtdlp');
     return result ?? 'UNKNOWN';
+  }
+
+  @override
+  Future<String> ensureYtdlpUpdated() async {
+    final result =
+        await _methodChannel.invokeMethod<String>('ensureYtdlpUpdated');
+    return result ?? 'SKIPPED';
   }
 
   @override

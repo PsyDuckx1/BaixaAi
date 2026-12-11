@@ -39,6 +39,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   SanitizedUrlResult? _detectedUrl;
   bool _isLoading = true;
   bool _pendingBubbleEnable = false;
+  bool _isUpdatingEngine = false;
 
   @override
   void initState() {
@@ -89,6 +90,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _downloads = downloads;
       _isLoading = false;
     });
+    unawaited(_silentlyEnsureYtdlpUpdated());
+  }
+
+  Future<void> _silentlyEnsureYtdlpUpdated() async {
+    try {
+      await _downloader.ensureYtdlpUpdated();
+    } on MissingPluginException {
+      // Ignora em ambientes sem canal nativo (ex.: testes de widget).
+    } catch (_) {
+      // Falha silenciosa em background se estiver offline.
+    }
+  }
+
+  Future<void> _manualUpdateYtdlp() async {
+    if (_isUpdatingEngine) return;
+    setState(() {
+      _isUpdatingEngine = true;
+    });
+    try {
+      final status = await _downloader.updateYtdlp();
+      if (!mounted) return;
+      final message = switch (status) {
+        'DONE' => 'Motor yt-dlp atualizado com sucesso!',
+        'ALREADY_UP_TO_DATE' => 'Motor yt-dlp já está na versão mais recente.',
+        _ => 'Status da atualização do motor: $status',
+      };
+      _showMessage(message);
+    } on MissingPluginException {
+      // Ignora em ambientes sem canal nativo.
+    } on PlatformException catch (e) {
+      _showMessage(e.message ?? 'Erro ao atualizar o motor yt-dlp.');
+    } catch (e) {
+      _showMessage('Erro ao atualizar o motor yt-dlp: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdatingEngine = false;
+        });
+      }
+    }
   }
 
   void _onUrlChanged() {
@@ -134,12 +175,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       createdAt: DateTime.now(),
     );
 
+    _urlController.clear();
+    await _enqueueAndStartDownload(item, feedbackLabel: parsed.platform);
+  }
+
+  Future<void> _retryDownload(DownloadItem item) async {
+    final parsed = UrlSanitizer.parse(item.url);
+    final cleanUrl = parsed?.url ?? item.url;
+    final platform = parsed?.platform ?? item.platform;
+    final retried = item.copyWith(
+      url: cleanUrl,
+      platform: platform,
+      status: DownloadStatus.queued,
+      progress: 0.0,
+      clearErrorMessage: true,
+    );
+    await _enqueueAndStartDownload(retried, feedbackLabel: platform);
+  }
+
+  Future<void> _enqueueAndStartDownload(
+    DownloadItem item, {
+    required String feedbackLabel,
+  }) async {
     final updated = await _storage.upsertDownload(item);
     if (!mounted) return;
 
     setState(() {
       _downloads = updated;
-      _urlController.clear();
     });
 
     try {
@@ -150,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         platform: item.platform,
       );
       if (mounted) {
-        _showMessage('Download iniciado (${parsed.platform}).');
+        _showMessage('Download iniciado ($feedbackLabel).');
       }
     } catch (e) {
       final failed = item.copyWith(
@@ -359,6 +421,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
         actions: [
+          if (_isUpdatingEngine)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            IconButton(
+              tooltip: 'Atualizar motor yt-dlp',
+              onPressed: _manualUpdateYtdlp,
+              icon: const Icon(Icons.system_update_alt_rounded),
+            ),
           if (_downloads.isNotEmpty)
             IconButton(
               tooltip: 'Limpar histórico',
@@ -508,6 +585,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       onOpen: () => _openFile(item),
                       onShare: () => _shareFile(item),
                       onDelete: () => _deleteDownload(item.id),
+                      onRetry: () => _retryDownload(item),
                     ),
                   ),
               ],
