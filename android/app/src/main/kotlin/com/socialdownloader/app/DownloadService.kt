@@ -331,7 +331,6 @@ class DownloadService : Service() {
                 context = this,
                 contentUri = contentUri,
                 mimeType = mimeType,
-                title = title,
             )
         } else if (contentUri != null) {
             Intent(Intent.ACTION_VIEW).apply {

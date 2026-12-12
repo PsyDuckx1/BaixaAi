@@ -347,7 +347,6 @@ class DownloaderService implements DownloaderClient {
   }) async {
     final result = await _methodChannel.invokeMethod<bool>('shareTempFile', {
       'filePath': filePath,
-      'title': title,
     });
     return result ?? false;
   }

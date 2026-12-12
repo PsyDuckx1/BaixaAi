@@ -425,7 +425,6 @@ class FloatingBubbleService : Service() {
                 TempMediaManager.openShareSheetForTempFile(
                     context = applicationContext,
                     filePath = pending.filePath,
-                    title = pending.title,
                 )
             }.getOrDefault(false)
             if (!opened) {

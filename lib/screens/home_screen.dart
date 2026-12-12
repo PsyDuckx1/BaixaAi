@@ -643,7 +643,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       try {
         final opened = await _downloader.shareTempFile(
           filePath: path,
-          title: item.title,
         );
         if (opened) return;
       } on MissingPluginException {
@@ -653,7 +652,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     }
     await SharePlus.instance.share(
-      ShareParams(files: [XFile(path)], text: item.title),
+      ShareParams(files: [XFile(path)]),
     );
   }
 

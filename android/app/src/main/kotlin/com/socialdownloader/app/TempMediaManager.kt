@@ -301,15 +301,11 @@ object TempMediaManager {
         context: Context,
         contentUri: Uri,
         mimeType: String,
-        title: String? = null,
     ): Intent {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, contentUri)
-            if (!title.isNullOrBlank()) {
-                putExtra(Intent.EXTRA_TEXT, title)
-            }
-            clipData = ClipData.newRawUri(title ?: "BaixaAi", contentUri)
+            clipData = ClipData.newRawUri("BaixaAi", contentUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(sendIntent, "Compartilhar mídia").apply {
@@ -320,7 +316,6 @@ object TempMediaManager {
     fun openShareSheetForTempFile(
         context: Context,
         filePath: String,
-        title: String? = null,
     ): Boolean {
         val file = File(filePath)
         if (!file.exists() || !file.isFile) return false
@@ -332,7 +327,7 @@ object TempMediaManager {
 
         val contentUri = getUriForTempFile(context, file)
         val mimeType = resolveMimeType(file)
-        val chooser = buildShareChooserIntent(context, contentUri, mimeType, title)
+        val chooser = buildShareChooserIntent(context, contentUri, mimeType)
         context.startActivity(chooser)
         return true
     }

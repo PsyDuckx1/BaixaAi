@@ -13,6 +13,7 @@ class _ShareOnlyFakeDownloader implements DownloaderClient {
   final controller = StreamController<DownloadProgressEvent>.broadcast();
 
   final List<String> sharedPaths = [];
+  final List<String?> sharedTitles = [];
   final List<String> promotedIds = [];
   int cleanupCalls = 0;
 
@@ -74,6 +75,7 @@ class _ShareOnlyFakeDownloader implements DownloaderClient {
     String? title,
   }) async {
     sharedPaths.add(filePath);
+    sharedTitles.add(title);
     return true;
   }
 
@@ -126,6 +128,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(downloader.sharedPaths, ['/cache/shared_temp/temp-1/reel.mp4']);
+    expect(downloader.sharedTitles, [null]);
     await tester.ensureVisible(find.text('Salvar na Galeria'));
     await tester.pumpAndSettle();
     expect(find.text('Salvar na Galeria'), findsOneWidget);

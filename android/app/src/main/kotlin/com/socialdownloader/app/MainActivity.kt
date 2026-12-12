@@ -223,7 +223,6 @@ class MainActivity : FlutterActivity() {
 
                 "shareTempFile" -> {
                     val filePath = call.argument<String>("filePath")
-                    val title = call.argument<String>("title")
                     if (filePath.isNullOrBlank()) {
                         result.error("INVALID_ARGS", "filePath é obrigatório.", null)
                         return@setMethodCallHandler
@@ -232,7 +231,6 @@ class MainActivity : FlutterActivity() {
                         TempMediaManager.openShareSheetForTempFile(
                             context = this,
                             filePath = filePath,
-                            title = title,
                         )
                     }.getOrDefault(false)
                     result.success(opened)
