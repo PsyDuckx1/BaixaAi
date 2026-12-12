@@ -3,6 +3,7 @@ package com.socialdownloader.app
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -16,11 +17,38 @@ object DownloadHistoryStore {
     private const val DOWNLOADS_KEY = "flutter.baixa_ai_downloads_v1"
     private val lock = Any()
 
-    private fun nowIso(): String {
+    fun formatIsoUtc(millis: Long): String {
         val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
-        return isoFormat.format(Date())
+        return isoFormat.format(Date(millis))
+    }
+
+    private fun nowIso(): String = formatIsoUtc(System.currentTimeMillis())
+
+    fun parseIsoMillis(raw: String?): Long? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        val isUtc = trimmed.endsWith("Z", ignoreCase = true)
+        val withoutZ = if (isUtc) trimmed.dropLast(1) else trimmed
+
+        // Normaliza fração de segundos para 3 dígitos (Dart pode gerar 6 dígitos).
+        val dotIndex = withoutZ.indexOf('.')
+        val normalized = if (dotIndex >= 0) {
+            val beforeDot = withoutZ.substring(0, dotIndex)
+            val fracDigits = withoutZ.substring(dotIndex + 1).takeWhile { it.isDigit() }
+            val millisPart = fracDigits.padEnd(3, '0').take(3)
+            "$beforeDot.$millisPart"
+        } else {
+            "$withoutZ.000"
+        }
+
+        return runCatching {
+            val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US).apply {
+                timeZone = if (isUtc) TimeZone.getTimeZone("UTC") else TimeZone.getDefault()
+            }
+            sdf.parse(normalized)?.time
+        }.getOrNull()
     }
 
     private fun normalizeFormat(format: String): String {
@@ -39,6 +67,7 @@ object DownloadHistoryStore {
         url: String,
         platform: String,
         format: String,
+        shareOnly: Boolean = false,
     ) {
         synchronized(lock) {
             runCatching {
@@ -57,6 +86,8 @@ object DownloadHistoryStore {
                     put("filePath", JSONObject.NULL)
                     put("createdAt", nowIso())
                     put("errorMessage", JSONObject.NULL)
+                    put("shareOnly", shareOnly)
+                    put("expiresAt", JSONObject.NULL)
                 }
 
                 val updated = JSONArray().apply {
@@ -84,6 +115,8 @@ object DownloadHistoryStore {
         title: String? = null,
         filePath: String? = null,
         errorMessage: String? = null,
+        shareOnly: Boolean? = null,
+        expiresAt: String? = null,
     ) {
         synchronized(lock) {
             runCatching {
@@ -104,6 +137,14 @@ object DownloadHistoryStore {
                         }
                         if (!filePath.isNullOrBlank()) {
                             obj.put("filePath", filePath)
+                        }
+                        if (shareOnly != null) {
+                            obj.put("shareOnly", shareOnly)
+                        }
+                        if (expiresAt != null) {
+                            obj.put("expiresAt", expiresAt)
+                        } else if (shareOnly == false) {
+                            obj.put("expiresAt", JSONObject.NULL)
                         }
                         if (status == "failed") {
                             obj.put("errorMessage", errorMessage ?: "Falha ao baixar mídia.")
@@ -129,6 +170,8 @@ object DownloadHistoryStore {
                             "errorMessage",
                             if (status == "failed") (errorMessage ?: "Falha ao baixar mídia.") else JSONObject.NULL,
                         )
+                        put("shareOnly", shareOnly ?: false)
+                        put("expiresAt", expiresAt ?: JSONObject.NULL)
                     }
                     val withNew = JSONArray().apply {
                         put(created)
@@ -139,6 +182,140 @@ object DownloadHistoryStore {
                     prefs.edit().putString(DOWNLOADS_KEY, withNew.toString()).commit()
                 } else {
                     prefs.edit().putString(DOWNLOADS_KEY, updated.toString()).commit()
+                }
+            }
+        }
+    }
+
+    fun findItemById(context: Context, id: String): JSONObject? {
+        synchronized(lock) {
+            return runCatching {
+                val prefs = context.getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(DOWNLOADS_KEY, null) ?: return null
+                val existing = JSONArray(raw)
+                for (i in 0 until existing.length()) {
+                    val obj = existing.optJSONObject(i) ?: continue
+                    if (obj.optString("id") == id) {
+                        return obj
+                    }
+                }
+                null
+            }.getOrNull()
+        }
+    }
+
+    fun promoteItemToPermanent(
+        context: Context,
+        id: String,
+        newFilePath: String,
+    ): Boolean {
+        synchronized(lock) {
+            return runCatching {
+                val prefs = context.getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(DOWNLOADS_KEY, null) ?: return false
+                val existing = JSONArray(raw)
+                var changed = false
+                for (i in 0 until existing.length()) {
+                    val obj = existing.optJSONObject(i) ?: continue
+                    if (obj.optString("id") == id) {
+                        obj.put("shareOnly", false)
+                        obj.put("expiresAt", JSONObject.NULL)
+                        obj.put("filePath", newFilePath)
+                        changed = true
+                        break
+                    }
+                }
+                if (changed) {
+                    prefs.edit().putString(DOWNLOADS_KEY, existing.toString()).commit()
+                }
+                changed
+            }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Marca entradas `shareOnly` expiradas (ou cujo arquivo temporário já não existe)
+     * limpando `filePath` e retornando os IDs expirados para remoção em disco.
+     */
+    fun cleanupExpiredTempItems(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<String> {
+        synchronized(lock) {
+            val expiredIds = mutableListOf<String>()
+            runCatching {
+                val prefs = context.getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(DOWNLOADS_KEY, null) ?: return emptyList()
+                val existing = JSONArray(raw)
+                var changed = false
+
+                for (i in 0 until existing.length()) {
+                    val obj = existing.optJSONObject(i) ?: continue
+                    val isShareOnly = obj.optBoolean("shareOnly", false)
+                    if (!isShareOnly) continue
+
+                    val status = obj.optString("status", "")
+                    if (status != "completed") continue
+
+                    val id = obj.optString("id", "")
+                    val expiresAtRaw = obj.optString("expiresAt", "").takeIf { it.isNotBlank() && it != "null" }
+                    val expiresAtMs = parseIsoMillis(expiresAtRaw)
+                    val filePath = obj.optString("filePath", "").takeIf { it.isNotBlank() && it != "null" }
+                    val fileMissing = !filePath.isNullOrBlank() && !File(filePath).exists()
+                    val isExpiredByTime = expiresAtMs != null && nowMs >= expiresAtMs
+
+                    if (isExpiredByTime || fileMissing) {
+                        if (id.isNotBlank()) expiredIds.add(id)
+                        if (!filePath.isNullOrBlank()) {
+                            obj.put("filePath", JSONObject.NULL)
+                            changed = true
+                        }
+                        if (expiresAtMs == null || expiresAtMs > nowMs) {
+                            obj.put("expiresAt", formatIsoUtc(nowMs))
+                            changed = true
+                        }
+                    }
+                }
+
+                if (changed) {
+                    prefs.edit().putString(DOWNLOADS_KEY, existing.toString()).commit()
+                }
+            }
+            return expiredIds
+        }
+    }
+
+    fun markAllTempItemsExpired(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(lock) {
+            runCatching {
+                val prefs = context.getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(DOWNLOADS_KEY, null) ?: return
+                val existing = JSONArray(raw)
+                var changed = false
+                val nowStr = formatIsoUtc(nowMs)
+
+                for (i in 0 until existing.length()) {
+                    val obj = existing.optJSONObject(i) ?: continue
+                    if (!obj.optBoolean("shareOnly", false)) continue
+                    if (obj.optString("status", "") != "completed") continue
+
+                    if (!obj.isNull("filePath")) {
+                        obj.put("filePath", JSONObject.NULL)
+                        changed = true
+                    }
+                    val expiresAtRaw = obj.optString("expiresAt", "").takeIf { it.isNotBlank() && it != "null" }
+                    val expiresAtMs = parseIsoMillis(expiresAtRaw)
+                    if (expiresAtMs == null || expiresAtMs > nowMs) {
+                        obj.put("expiresAt", nowStr)
+                        changed = true
+                    }
+                }
+
+                if (changed) {
+                    prefs.edit().putString(DOWNLOADS_KEY, existing.toString()).commit()
                 }
             }
         }

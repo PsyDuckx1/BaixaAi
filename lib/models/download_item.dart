@@ -28,6 +28,11 @@ class DownloadItem {
     required this.createdAt,
     this.filePath,
     this.errorMessage,
+    this.shareOnly = false,
+    this.expiresAt,
+    this.qualityLabel,
+    this.thumbnailUrl,
+    this.durationSeconds,
   });
 
   final String id;
@@ -40,6 +45,16 @@ class DownloadItem {
   final String? filePath;
   final DateTime createdAt;
   final String? errorMessage;
+  final bool shareOnly;
+  final DateTime? expiresAt;
+  final String? qualityLabel;
+  final String? thumbnailUrl;
+  final int? durationSeconds;
+
+  bool isExpired([DateTime? now]) {
+    if (!shareOnly || expiresAt == null) return false;
+    return !(now ?? DateTime.now()).isBefore(expiresAt!);
+  }
 
   DownloadItem copyWith({
     String? id,
@@ -54,6 +69,15 @@ class DownloadItem {
     DateTime? createdAt,
     String? errorMessage,
     bool clearErrorMessage = false,
+    bool? shareOnly,
+    DateTime? expiresAt,
+    bool clearExpiresAt = false,
+    String? qualityLabel,
+    bool clearQualityLabel = false,
+    String? thumbnailUrl,
+    bool clearThumbnailUrl = false,
+    int? durationSeconds,
+    bool clearDurationSeconds = false,
   }) {
     return DownloadItem(
       id: id ?? this.id,
@@ -67,6 +91,15 @@ class DownloadItem {
       createdAt: createdAt ?? this.createdAt,
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      shareOnly: shareOnly ?? this.shareOnly,
+      expiresAt: clearExpiresAt ? null : (expiresAt ?? this.expiresAt),
+      qualityLabel:
+          clearQualityLabel ? null : (qualityLabel ?? this.qualityLabel),
+      thumbnailUrl:
+          clearThumbnailUrl ? null : (thumbnailUrl ?? this.thumbnailUrl),
+      durationSeconds: clearDurationSeconds
+          ? null
+          : (durationSeconds ?? this.durationSeconds),
     );
   }
 
@@ -82,10 +115,16 @@ class DownloadItem {
       'filePath': filePath,
       'createdAt': createdAt.toIso8601String(),
       'errorMessage': errorMessage,
+      'shareOnly': shareOnly,
+      'expiresAt': expiresAt?.toIso8601String(),
+      'qualityLabel': qualityLabel,
+      'thumbnailUrl': thumbnailUrl,
+      'durationSeconds': durationSeconds,
     };
   }
 
   factory DownloadItem.fromJson(Map<String, dynamic> json) {
+    final rawExpiresAt = json['expiresAt'] as String?;
     return DownloadItem(
       id: json['id'] as String? ?? '',
       url: json['url'] as String? ?? '',
@@ -98,6 +137,11 @@ class DownloadItem {
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
       errorMessage: json['errorMessage'] as String?,
+      shareOnly: json['shareOnly'] as bool? ?? false,
+      expiresAt: rawExpiresAt != null ? DateTime.tryParse(rawExpiresAt) : null,
+      qualityLabel: json['qualityLabel'] as String?,
+      thumbnailUrl: json['thumbnailUrl'] as String?,
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt(),
     );
   }
 }

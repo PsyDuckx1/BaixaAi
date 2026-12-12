@@ -5,22 +5,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.IBinder
-import android.provider.MediaStore
 import android.util.Log
-import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -34,6 +28,9 @@ class DownloadService : Service() {
         super.onCreate()
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         createNotificationChannels()
+        executor.execute {
+            runCatching { TempMediaManager.cleanupExpired(applicationContext) }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -43,6 +40,8 @@ class DownloadService : Service() {
                 val url = intent.getStringExtra(EXTRA_URL)
                 val format = intent.getStringExtra(EXTRA_FORMAT) ?: "mp4"
                 val platform = intent.getStringExtra(EXTRA_PLATFORM) ?: "Mídia"
+                val shareOnly = intent.getBooleanExtra(EXTRA_SHARE_ONLY, false)
+                val maxHeight = intent.getIntExtra(EXTRA_MAX_HEIGHT, -1).takeIf { it > 0 }
 
                 startForegroundCompat(
                     buildProgressNotification(
@@ -63,7 +62,14 @@ class DownloadService : Service() {
 
                 activeDownloads.incrementAndGet()
                 executor.execute {
-                    handleDownload(id = id, url = url, format = format, platform = platform)
+                    handleDownload(
+                        id = id,
+                        url = url,
+                        format = format,
+                        platform = platform,
+                        shareOnly = shareOnly,
+                        maxHeight = maxHeight,
+                    )
                 }
             }
 
@@ -102,11 +108,14 @@ class DownloadService : Service() {
         super.onDestroy()
     }
 
+    @Suppress("UNUSED_PARAMETER")
     private fun handleDownload(
         id: String,
         url: String,
         format: String,
         platform: String,
+        shareOnly: Boolean,
+        maxHeight: Int?,
     ) {
         var lastNotifiedAt = 0L
         var lastNotifiedPercent = -1
@@ -128,6 +137,7 @@ class DownloadService : Service() {
                 format = normalizedFormat,
                 status = "downloading",
                 progress = 0.0,
+                shareOnly = shareOnly,
             )
 
             DownloadEventBus.emit(
@@ -139,6 +149,7 @@ class DownloadService : Service() {
                     "status" to "downloading",
                     "progress" to 0.0,
                     "etaSeconds" to 0L,
+                    "shareOnly" to shareOnly,
                 ),
             )
 
@@ -147,6 +158,7 @@ class DownloadService : Service() {
                 id = id,
                 url = url,
                 format = normalizedFormat,
+                maxHeight = maxHeight,
             ) { progress, etaSeconds, _ ->
                 val normalized = if (progress >= 0f) (progress / 100f).coerceIn(0f, 1f) else 0f
                 val percent = (normalized * 100).toInt()
@@ -160,6 +172,7 @@ class DownloadService : Service() {
                         "status" to "downloading",
                         "progress" to normalized.toDouble(),
                         "etaSeconds" to etaSeconds,
+                        "shareOnly" to shareOnly,
                     ),
                 )
 
@@ -180,8 +193,22 @@ class DownloadService : Service() {
                 }
             }
 
-            val saved = saveToPublicDownloads(result.file)
-            result.file.parentFile?.deleteRecursively()
+            val workDir = result.file.parentFile
+            val saved = if (shareOnly) {
+                TempMediaManager.saveToTempCache(
+                    context = applicationContext,
+                    id = id,
+                    sourceFile = result.file,
+                )
+            } else {
+                val saveDirMode = AppSettingsStore.read(applicationContext).saveDirectoryMode
+                TempMediaManager.saveToPublicStorage(
+                    context = applicationContext,
+                    sourceFile = result.file,
+                    saveDirectoryMode = saveDirMode,
+                )
+            }
+            workDir?.deleteRecursively()
 
             DownloadHistoryStore.updateDownloadState(
                 context = applicationContext,
@@ -193,6 +220,8 @@ class DownloadService : Service() {
                 progress = 1.0,
                 title = result.title,
                 filePath = saved.filePath,
+                shareOnly = saved.shareOnly,
+                expiresAt = saved.expiresAtIso,
             )
 
             DownloadEventBus.emit(
@@ -207,6 +236,8 @@ class DownloadService : Service() {
                     "title" to result.title,
                     "filePath" to saved.filePath,
                     "contentUri" to saved.contentUri?.toString(),
+                    "shareOnly" to saved.shareOnly,
+                    "expiresAt" to saved.expiresAtIso,
                 ),
             )
 
@@ -215,6 +246,7 @@ class DownloadService : Service() {
                 title = result.title,
                 contentUri = saved.contentUri,
                 mimeType = saved.mimeType,
+                shareOnly = saved.shareOnly,
             )
         } catch (t: Throwable) {
             Log.e(TAG, "Erro no download $id ($url)", t)
@@ -228,6 +260,7 @@ class DownloadService : Service() {
                 status = "failed",
                 progress = 0.0,
                 errorMessage = message,
+                shareOnly = shareOnly,
             )
             DownloadEventBus.emit(
                 mapOf(
@@ -239,6 +272,7 @@ class DownloadService : Service() {
                     "progress" to 0.0,
                     "etaSeconds" to 0L,
                     "errorMessage" to message,
+                    "shareOnly" to shareOnly,
                 ),
             )
             showFailureNotification(
@@ -251,85 +285,6 @@ class DownloadService : Service() {
                 stopForegroundCompat()
                 stopSelf()
             }
-        }
-    }
-
-    private data class SavedMedia(
-        val filePath: String,
-        val contentUri: Uri?,
-        val mimeType: String,
-    )
-
-    private fun saveToPublicDownloads(sourceFile: File): SavedMedia {
-        val ext = sourceFile.extension.lowercase()
-        val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-            ?: if (ext == "mp3" || ext == "m4a") "audio/mpeg" else "video/mp4"
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/BaixaAi"
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, sourceFile.name)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-
-            val resolver = contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Não foi possível criar arquivo no MediaStore.")
-
-            try {
-                resolver.openOutputStream(uri)?.use { out ->
-                    sourceFile.inputStream().use { input ->
-                        input.copyTo(out)
-                    }
-                } ?: throw IllegalStateException("Não foi possível gravar no MediaStore.")
-
-                values.clear()
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-            } catch (e: Exception) {
-                resolver.delete(uri, null, null)
-                throw e
-            }
-
-            @Suppress("DEPRECATION")
-            val publicDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "BaixaAi",
-            )
-            val publicFile = File(publicDir, sourceFile.name)
-            val resolvedPath = if (publicFile.exists()) publicFile.absolutePath else uri.toString()
-
-            return SavedMedia(
-                filePath = resolvedPath,
-                contentUri = uri,
-                mimeType = mimeType,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            val targetDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "BaixaAi",
-            ).apply { mkdirs() }
-
-            val targetFile = File(targetDir, sourceFile.name)
-            sourceFile.copyTo(targetFile, overwrite = true)
-
-            var scannedUri: Uri? = null
-            MediaScannerConnection.scanFile(
-                applicationContext,
-                arrayOf(targetFile.absolutePath),
-                arrayOf(mimeType),
-            ) { _, uri ->
-                scannedUri = uri
-            }
-
-            return SavedMedia(
-                filePath = targetFile.absolutePath,
-                contentUri = scannedUri,
-                mimeType = mimeType,
-            )
         }
     }
 
@@ -369,8 +324,16 @@ class DownloadService : Service() {
         title: String,
         contentUri: Uri?,
         mimeType: String,
+        shareOnly: Boolean = false,
     ) {
-        val viewIntent = if (contentUri != null) {
+        val actionIntent = if (shareOnly && contentUri != null) {
+            TempMediaManager.buildShareChooserIntent(
+                context = this,
+                contentUri = contentUri,
+                mimeType = mimeType,
+                title = title,
+            )
+        } else if (contentUri != null) {
             Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(contentUri, mimeType)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -379,11 +342,11 @@ class DownloadService : Service() {
             packageManager.getLaunchIntentForPackage(packageName)
         }
 
-        val pendingIntent = if (viewIntent != null) {
+        val pendingIntent = if (actionIntent != null) {
             PendingIntent.getActivity(
                 this,
                 notificationId,
-                viewIntent,
+                actionIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         } else {
@@ -391,12 +354,23 @@ class DownloadService : Service() {
         }
 
         val notification = NotificationCompat.Builder(this, CHANNEL_COMPLETE_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Download concluído")
-            .setContentText(title)
+            .setSmallIcon(
+                if (shareOnly) android.R.drawable.ic_menu_share else android.R.drawable.stat_sys_download_done,
+            )
+            .setContentTitle(if (shareOnly) "Pronto para compartilhar" else "Download concluído")
+            .setContentText(if (shareOnly) "$title • Expira em 1h" else title)
             .setAutoCancel(true)
             .apply {
-                if (pendingIntent != null) setContentIntent(pendingIntent)
+                if (pendingIntent != null) {
+                    setContentIntent(pendingIntent)
+                    if (shareOnly) {
+                        addAction(
+                            android.R.drawable.ic_menu_share,
+                            "Compartilhar",
+                            pendingIntent,
+                        )
+                    }
+                }
             }
             .build()
 
@@ -453,6 +427,8 @@ class DownloadService : Service() {
         const val EXTRA_URL = "url"
         const val EXTRA_FORMAT = "format"
         const val EXTRA_PLATFORM = "platform"
+        const val EXTRA_SHARE_ONLY = "share_only"
+        const val EXTRA_MAX_HEIGHT = "max_height"
 
         fun startDownload(
             context: Context,
@@ -460,6 +436,8 @@ class DownloadService : Service() {
             url: String,
             format: String,
             platform: String,
+            shareOnly: Boolean = false,
+            maxHeight: Int? = null,
         ) {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_START_DOWNLOAD
@@ -467,6 +445,10 @@ class DownloadService : Service() {
                 putExtra(EXTRA_URL, url)
                 putExtra(EXTRA_FORMAT, format)
                 putExtra(EXTRA_PLATFORM, platform)
+                putExtra(EXTRA_SHARE_ONLY, shareOnly)
+                if (maxHeight != null && maxHeight > 0) {
+                    putExtra(EXTRA_MAX_HEIGHT, maxHeight)
+                }
             }
             try {
                 ContextCompat.startForegroundService(context, intent)

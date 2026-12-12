@@ -10,6 +10,7 @@ class StorageService {
 
   static const String _downloadsKey = 'baixa_ai_downloads_v1';
   static const String _settingsKey = 'baixa_ai_settings_v1';
+  static const String _lastYtdlpUpdateKey = 'baixa_ai_last_ytdlp_update_v1';
 
   SharedPreferences? _prefs;
 
@@ -70,8 +71,11 @@ class StorageService {
     await prefs.remove(_downloadsKey);
   }
 
-  Future<AppSettings> loadSettings() async {
+  Future<AppSettings> loadSettings({bool reload = false}) async {
     final prefs = await _getPrefs();
+    if (reload) {
+      await prefs.reload();
+    }
     final raw = prefs.getString(_settingsKey);
     if (raw == null || raw.isEmpty) {
       return const AppSettings();
@@ -88,5 +92,22 @@ class StorageService {
   Future<void> saveSettings(AppSettings settings) async {
     final prefs = await _getPrefs();
     await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+  }
+
+  Future<DateTime?> loadLastYtdlpUpdate({bool reload = false}) async {
+    final prefs = await _getPrefs();
+    if (reload) {
+      await prefs.reload();
+    }
+    final raw = prefs.getString(_lastYtdlpUpdateKey);
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    return DateTime.tryParse(raw);
+  }
+
+  Future<void> saveLastYtdlpUpdate(DateTime timestamp) async {
+    final prefs = await _getPrefs();
+    await prefs.setString(_lastYtdlpUpdateKey, timestamp.toIso8601String());
   }
 }

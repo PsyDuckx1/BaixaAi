@@ -1,8 +1,8 @@
 package com.socialdownloader.app
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -10,19 +10,15 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import org.json.JSONObject
 
 class ShareReceiverActivity : Activity() {
-
-    private data class ShareSettings(
-        val autoDownloadOnShare: Boolean = true,
-        val defaultFormat: String = "mp4",
-    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,20 +64,31 @@ class ShareReceiverActivity : Activity() {
             return
         }
 
-        val settings = readShareSettings()
+        val settings = AppSettingsStore.read(this)
         if (settings.autoDownloadOnShare) {
             startDownloadAndClose(
                 url = parsed.url,
                 platform = parsed.platform,
                 format = settings.defaultFormat,
+                shareOnly = settings.defaultShareOnly,
+                qualityKey = settings.defaultQuality,
             )
             return
         }
 
-        showQuickChoiceOverlay(parsed.url, parsed.platform)
+        showQuickChoiceOverlay(parsed.url, parsed.platform, settings)
     }
 
-    private fun showQuickChoiceOverlay(url: String, platform: String) {
+    private fun showQuickChoiceOverlay(
+        url: String,
+        platform: String,
+        settings: NativeAppSettings,
+    ) {
+        val tokens = ThemeTokens.resolve(this, settings)
+        var selectedShareOnly = settings.defaultShareOnly
+        var selectedQuality = settings.defaultQuality
+        var qualityExpanded = false
+
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener { finish() }
@@ -89,51 +96,219 @@ class ShareReceiverActivity : Activity() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
+            setPadding(dp(18), dp(16), dp(18), dp(14))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1C1B1F"))
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), Color.parseColor("#35333B"))
+                setColor(tokens.card)
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), tokens.border)
             }
             elevation = dp(12).toFloat()
             isClickable = true
         }
 
+        // Header
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
+        val brandLogoView = ImageView(this).apply {
+            setImageResource(tokens.logoDrawableRes)
+            contentDescription = "BaixaAi"
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                rightMargin = dp(8)
+            }
+        }
+
         val badgeView = TextView(this).apply {
             text = "BaixaAi • $platform"
-            setTextColor(Color.parseColor("#D0BCFF"))
+            setTextColor(tokens.accent)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#332D41"))
-                cornerRadius = dp(12).toFloat()
+                setColor(tokens.elevated)
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), tokens.border)
             }
         }
-        headerRow.addView(badgeView)
 
-        val titleView = TextView(this).apply {
-            text = "Escolha o formato"
-            setTextColor(Color.parseColor("#E6E1E5"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(12), 0, dp(4))
+        val spacer = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         }
+
+        val closeButton = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(tokens.elevated)
+            }
+            contentDescription = "Fechar"
+            setOnClickListener { finish() }
+            addView(
+                ImageView(this@ShareReceiverActivity).apply {
+                    setImageResource(R.drawable.ic_overlay_close)
+                    imageTintList = ColorStateList.valueOf(tokens.textSecondary)
+                    layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+                },
+            )
+        }
+
+        headerRow.addView(brandLogoView)
+        headerRow.addView(badgeView)
+        headerRow.addView(spacer)
+        headerRow.addView(closeButton)
 
         val urlView = TextView(this).apply {
             text = url
-            setTextColor(Color.parseColor("#CAC4D0"))
+            setTextColor(tokens.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            maxLines = 2
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, 0, 0, dp(16))
+            setPadding(0, dp(10), 0, dp(12))
         }
 
+        // Single-line controls: "Só enviar" chip + expandable quality pill
+        val controlsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+        }
+
+        val shareChipIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_overlay_share)
+            layoutParams = LinearLayout.LayoutParams(dp(14), dp(14)).apply {
+                marginEnd = dp(6)
+            }
+        }
+        val shareChipLabel = TextView(this).apply {
+            text = "Só enviar"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val shareChip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            addView(shareChipIcon)
+            addView(shareChipLabel)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        fun applyShareChipStyle() {
+            if (selectedShareOnly) {
+                shareChip.background = GradientDrawable().apply {
+                    setColor(tokens.accentSecondary)
+                    cornerRadius = dp(999).toFloat()
+                }
+                shareChipIcon.imageTintList = ColorStateList.valueOf(tokens.onAccentSecondary)
+                shareChipLabel.setTextColor(tokens.onAccentSecondary)
+            } else {
+                shareChip.background = GradientDrawable().apply {
+                    setColor(tokens.card)
+                    cornerRadius = dp(999).toFloat()
+                    setStroke(dp(1), tokens.border)
+                }
+                shareChipIcon.imageTintList = ColorStateList.valueOf(tokens.textSecondary)
+                shareChipLabel.setTextColor(tokens.textPrimary)
+            }
+        }
+        applyShareChipStyle()
+
+        shareChip.setOnClickListener {
+            selectedShareOnly = !selectedShareOnly
+            applyShareChipStyle()
+        }
+
+        val qualityLabelView = TextView(this).apply {
+            text = ThemeTokens.qualityLabel(selectedQuality)
+            setTextColor(tokens.textPrimary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val qualityChevronView = ImageView(this).apply {
+            setImageResource(R.drawable.ic_overlay_chevron_down)
+            imageTintList = ColorStateList.valueOf(tokens.textSecondary)
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                marginStart = dp(4)
+            }
+        }
+        val qualityPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(7), dp(10), dp(7))
+            background = GradientDrawable().apply {
+                setColor(tokens.elevated)
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), tokens.border)
+            }
+            addView(qualityLabelView)
+            addView(qualityChevronView)
+        }
+
+        controlsRow.addView(shareChip)
+        controlsRow.addView(qualityPill)
+
+        // Inline expandable quality options (no PopupWindow)
+        val qualityOptionsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(10))
+        }
+
+        fun rebuildQualityOptions() {
+            qualityOptionsContainer.removeAllViews()
+            ThemeTokens.qualityOptions.forEachIndexed { index, (key, label) ->
+                val isSelected = key == selectedQuality
+                val optionView = TextView(this).apply {
+                    text = label
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(if (isSelected) tokens.onAccent else tokens.textPrimary)
+                    setPadding(dp(6), dp(7), dp(6), dp(7))
+                    background = GradientDrawable().apply {
+                        setColor(if (isSelected) tokens.accent else tokens.inputFill)
+                        cornerRadius = dp(12).toFloat()
+                        if (!isSelected) {
+                            setStroke(dp(1), tokens.border)
+                        }
+                    }
+                    setOnClickListener {
+                        selectedQuality = key
+                        qualityLabelView.text = label
+                        qualityExpanded = false
+                        qualityOptionsContainer.visibility = View.GONE
+                        qualityChevronView.rotation = 0f
+                        rebuildQualityOptions()
+                    }
+                }
+                val lp = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f,
+                ).apply {
+                    if (index > 0) marginStart = dp(6)
+                }
+                qualityOptionsContainer.addView(optionView, lp)
+            }
+        }
+        rebuildQualityOptions()
+
+        qualityPill.setOnClickListener {
+            qualityExpanded = !qualityExpanded
+            qualityOptionsContainer.visibility = if (qualityExpanded) View.VISIBLE else View.GONE
+            qualityChevronView.rotation = if (qualityExpanded) 180f else 0f
+        }
+
+        // Single-line action buttons
         val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -141,44 +316,48 @@ class ShareReceiverActivity : Activity() {
 
         val mp4Button = createActionButton(
             label = "Baixar MP4",
-            backgroundColor = Color.parseColor("#D0BCFF"),
-            textColor = Color.parseColor("#381E72"),
+            backgroundColor = tokens.accent,
+            textColor = tokens.onAccent,
+            borderColor = null,
         ) {
-            startDownloadAndClose(url = url, platform = platform, format = "mp4")
+            startDownloadAndClose(
+                url = url,
+                platform = platform,
+                format = "mp4",
+                shareOnly = selectedShareOnly,
+                qualityKey = selectedQuality,
+            )
         }
 
-        val mp3Button = createActionButton(
+        val audioButton = createActionButton(
             label = "Só Áudio",
-            backgroundColor = Color.parseColor("#4A4458"),
-            textColor = Color.parseColor("#E8DEF8"),
+            backgroundColor = tokens.elevated,
+            textColor = tokens.textPrimary,
+            borderColor = tokens.border,
         ) {
-            startDownloadAndClose(url = url, platform = platform, format = "audio")
+            startDownloadAndClose(
+                url = url,
+                platform = platform,
+                format = "audio",
+                shareOnly = selectedShareOnly,
+                qualityKey = selectedQuality,
+            )
         }
 
-        val mp4Params = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
-            marginEnd = dp(8)
-        }
-        val mp3Params = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
-            marginStart = dp(8)
-        }
-
-        actionsRow.addView(mp4Button, mp4Params)
-        actionsRow.addView(mp3Button, mp3Params)
-
-        val cancelButton = TextView(this).apply {
-            text = "Cancelar"
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#938F99"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(dp(8), dp(12), dp(8), dp(2))
-            setOnClickListener { finish() }
-        }
+        actionsRow.addView(
+            mp4Button,
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) },
+        )
+        actionsRow.addView(
+            audioButton,
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) },
+        )
 
         card.addView(headerRow)
-        card.addView(titleView)
         card.addView(urlView)
+        card.addView(controlsRow)
+        card.addView(qualityOptionsContainer)
         card.addView(actionsRow)
-        card.addView(cancelButton)
 
         val cardParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -196,17 +375,21 @@ class ShareReceiverActivity : Activity() {
         label: String,
         backgroundColor: Int,
         textColor: Int,
+        borderColor: Int?,
         onClick: () -> Unit,
     ): TextView {
         return TextView(this).apply {
             text = label
             gravity = Gravity.CENTER
             setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
                 setColor(backgroundColor)
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(999).toFloat()
+                if (borderColor != null) {
+                    setStroke(dp(1), borderColor)
+                }
             }
             setOnClickListener { onClick() }
         }
@@ -216,7 +399,10 @@ class ShareReceiverActivity : Activity() {
         url: String,
         platform: String,
         format: String,
+        shareOnly: Boolean,
+        qualityKey: String,
     ) {
+        val maxHeight = ThemeTokens.qualityMaxHeight(qualityKey)
         val downloadId = (System.currentTimeMillis() * 1000L).toString()
         DownloadHistoryStore.persistQueuedDownload(
             context = applicationContext,
@@ -224,6 +410,7 @@ class ShareReceiverActivity : Activity() {
             url = url,
             platform = platform,
             format = format,
+            shareOnly = shareOnly,
         )
 
         DownloadService.startDownload(
@@ -232,12 +419,15 @@ class ShareReceiverActivity : Activity() {
             url = url,
             format = format,
             platform = platform,
+            shareOnly = shareOnly,
+            maxHeight = maxHeight,
         )
 
         val formatLabel = if (format == "audio" || format == "mp3") "áudio" else "MP4"
+        val modeSuffix = if (shareOnly) " para enviar" else ""
         Toast.makeText(
             applicationContext,
-            "Baixando $formatLabel ($platform)...",
+            "Baixando $formatLabel$modeSuffix ($platform)...",
             Toast.LENGTH_SHORT,
         ).show()
 
@@ -246,31 +436,11 @@ class ShareReceiverActivity : Activity() {
         overridePendingTransition(0, 0)
     }
 
-    private fun readShareSettings(): ShareSettings {
-        val prefs = getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
-        val raw = prefs.getString(SETTINGS_KEY, null) ?: return ShareSettings()
-        return runCatching {
-            val json = JSONObject(raw)
-            val autoDownload = json.optBoolean("autoDownloadOnShare", true)
-            val rawFormat = json.optString("defaultFormat", "mp4")
-            val format = if (rawFormat == "audio" || rawFormat == "mp3") "audio" else "mp4"
-            ShareSettings(
-                autoDownloadOnShare = autoDownload,
-                defaultFormat = format,
-            )
-        }.getOrDefault(ShareSettings())
-    }
-
     private fun dp(value: Int): Int {
         return TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             value.toFloat(),
             resources.displayMetrics,
         ).toInt()
-    }
-
-    companion object {
-        private const val FLUTTER_PREFS_NAME = "FlutterSharedPreferences"
-        private const val SETTINGS_KEY = "flutter.baixa_ai_settings_v1"
     }
 }

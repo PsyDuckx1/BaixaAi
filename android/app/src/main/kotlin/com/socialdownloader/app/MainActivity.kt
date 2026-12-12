@@ -3,6 +3,7 @@ package com.socialdownloader.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,11 +20,27 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val updateExecutor = Executors.newSingleThreadExecutor()
+    private val infoExecutor = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val initialTokens = ThemeTokens.resolve(this)
+        window.setBackgroundDrawable(ColorDrawable(initialTokens.background))
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(initialTokens.background))
         requestNotificationPermissionIfNeeded()
+        scheduleExpiredTempCleanup()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        scheduleExpiredTempCleanup()
+    }
+
+    private fun scheduleExpiredTempCleanup() {
+        updateExecutor.execute {
+            runCatching { TempMediaManager.cleanupExpired(applicationContext) }
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -55,6 +72,8 @@ class MainActivity : FlutterActivity() {
                     val url = call.argument<String>("url")
                     val format = call.argument<String>("format") ?: "mp4"
                     val platform = call.argument<String>("platform") ?: "Mídia"
+                    val shareOnly = call.argument<Boolean>("shareOnly") ?: false
+                    val maxHeight = call.argument<Int>("maxHeight")
 
                     if (id.isNullOrBlank() || url.isNullOrBlank()) {
                         result.error("INVALID_ARGS", "id e url são obrigatórios.", null)
@@ -67,6 +86,8 @@ class MainActivity : FlutterActivity() {
                         url = url,
                         format = format,
                         platform = platform,
+                        shareOnly = shareOnly,
+                        maxHeight = maxHeight,
                     )
                     result.success(true)
                 }
@@ -128,6 +149,95 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
+                "fetchVideoInfo" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "url é obrigatória.", null)
+                        return@setMethodCallHandler
+                    }
+                    val sanitized = UrlSanitizer.sanitize(url) ?: url.trim()
+                    infoExecutor.execute {
+                        try {
+                            val info = YtdlpEngine.fetchVideoInfo(
+                                context = applicationContext,
+                                url = sanitized,
+                            )
+                            mainHandler.post { result.success(info.toMap()) }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.error(
+                                    "INFO_FAILED",
+                                    e.localizedMessage ?: "Não foi possível obter informações do vídeo.",
+                                    null,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                "getTempCacheStats" -> {
+                    updateExecutor.execute {
+                        val stats = TempMediaManager.getTempCacheStats(applicationContext)
+                        mainHandler.post { result.success(stats) }
+                    }
+                }
+
+                "clearTempCache" -> {
+                    updateExecutor.execute {
+                        val removedCount = TempMediaManager.clearAllTempCache(applicationContext)
+                        mainHandler.post { result.success(removedCount) }
+                    }
+                }
+
+                "cleanupExpiredTempCache" -> {
+                    updateExecutor.execute {
+                        val removedCount = TempMediaManager.cleanupExpired(applicationContext)
+                        mainHandler.post { result.success(removedCount) }
+                    }
+                }
+
+                "promoteTempToGallery" -> {
+                    val id = call.argument<String>("id")
+                    if (id.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "id é obrigatório.", null)
+                        return@setMethodCallHandler
+                    }
+                    updateExecutor.execute {
+                        try {
+                            val promoted = TempMediaManager.promoteTempToGallery(
+                                context = applicationContext,
+                                id = id,
+                            )
+                            mainHandler.post { result.success(promoted) }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.error(
+                                    "PROMOTE_FAILED",
+                                    e.localizedMessage ?: "Não foi possível salvar na galeria.",
+                                    null,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                "shareTempFile" -> {
+                    val filePath = call.argument<String>("filePath")
+                    val title = call.argument<String>("title")
+                    if (filePath.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "filePath é obrigatório.", null)
+                        return@setMethodCallHandler
+                    }
+                    val opened = runCatching {
+                        TempMediaManager.openShareSheetForTempFile(
+                            context = this,
+                            filePath = filePath,
+                            title = title,
+                        )
+                    }.getOrDefault(false)
+                    result.success(opened)
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -148,6 +258,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         updateExecutor.shutdownNow()
+        infoExecutor.shutdownNow()
         super.onDestroy()
     }
 
