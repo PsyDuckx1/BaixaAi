@@ -248,27 +248,46 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('720p'));
+    final mainScrollable = find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
+
+    await tester.scrollUntilVisible(
+      find.text('720p'),
+      200,
+      scrollable: mainScrollable,
+    );
     await tester.pumpAndSettle();
     expect(find.text('720p'), findsOneWidget);
     expect(find.text('1:15'), findsOneWidget);
 
     // Botão Cancelar chama cancelDownload(id)
-    await tester.ensureVisible(find.byKey(const Key('cancel_download_dl-active')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('cancel_download_dl-active')),
+      200,
+      scrollable: mainScrollable,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('cancel_download_dl-active')));
     await tester.pumpAndSettle();
     expect(downloader.cancelledIds, ['dl-active']);
 
     // Rola até o item temporário e verifica badge
-    await tester.ensureVisible(
+    await tester.scrollUntilVisible(
       find.textContaining('Temporário • expira em'),
+      200,
+      scrollable: mainScrollable,
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Temporário • expira em'), findsOneWidget);
 
     // Volta ao topo para testar filtros e busca
-    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Só enviar'));
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ChoiceChip, 'Só enviar'),
+      -200,
+      scrollable: mainScrollable,
+    );
     await tester.pumpAndSettle();
 
     // Filtro "Só enviar" mostra apenas o item shareOnly
@@ -278,11 +297,19 @@ void main() {
     expect(find.text('Reel em Andamento'), findsNothing);
 
     // Volta para Todos e usa busca
-    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Todos'));
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ChoiceChip, 'Todos'),
+      -200,
+      scrollable: mainScrollable,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Todos'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('history_search_field')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('history_search_field')),
+      -200,
+      scrollable: mainScrollable,
+    );
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('history_search_field')),
