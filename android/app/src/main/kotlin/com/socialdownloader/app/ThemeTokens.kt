@@ -26,6 +26,7 @@ data class NativeThemeTokens(
     val logoBackground: Int,
     val logoDrawableRes: Int,
     val logoMarkDrawableRes: Int,
+    val wordmarkDrawableRes: Int,
 )
 
 object ThemeTokens {
@@ -47,6 +48,7 @@ object ThemeTokens {
         logoBackground = Color.parseColor("#EFEAFF"),
         logoDrawableRes = R.drawable.ic_brand_logo_light,
         logoMarkDrawableRes = R.drawable.ic_brand_mark_light,
+        wordmarkDrawableRes = R.drawable.ic_brand_wordmark_light,
     )
 
     val midnightPurple = NativeThemeTokens(
@@ -67,6 +69,7 @@ object ThemeTokens {
         logoBackground = Color.parseColor("#1A132B"),
         logoDrawableRes = R.drawable.ic_brand_logo_dark,
         logoMarkDrawableRes = R.drawable.ic_brand_mark_dark,
+        wordmarkDrawableRes = R.drawable.ic_brand_wordmark_dark,
     )
 
     fun resolve(context: Context, settings: NativeAppSettings = AppSettingsStore.read(context)): NativeThemeTokens {

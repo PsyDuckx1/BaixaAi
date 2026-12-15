@@ -1,4 +1,5 @@
 import 'package:baixa_ai/main.dart';
+import 'package:baixa_ai/widgets/brand_wordmark.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,7 +18,8 @@ void main() {
     await tester.tap(find.byKey(const Key('spotlight_skip_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('BaixaAi'), findsOneWidget);
+    expect(find.byType(BrandWordmark), findsOneWidget);
+    expect(find.bySemanticsLabel('BaixaAi'), findsOneWidget);
     expect(find.text('Colar'), findsOneWidget);
     expect(find.text('Vídeo'), findsOneWidget);
     expect(find.text('Áudio'), findsOneWidget);

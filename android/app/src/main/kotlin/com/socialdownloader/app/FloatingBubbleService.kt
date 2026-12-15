@@ -33,6 +33,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.inputmethod.EditorInfo
@@ -57,6 +58,22 @@ class FloatingBubbleService : Service() {
         val filePath: String,
         val title: String?,
     )
+
+    private data class SafeWindowBounds(
+        val screenWidth: Int,
+        val screenHeight: Int,
+        val insetLeft: Int,
+        val insetTop: Int,
+        val insetRight: Int,
+        val insetBottom: Int,
+    ) {
+        val safeLeft: Int get() = insetLeft
+        val safeTop: Int get() = insetTop
+        val safeRight: Int get() = (screenWidth - insetRight).coerceAtLeast(safeLeft)
+        val safeBottom: Int get() = (screenHeight - insetBottom).coerceAtLeast(safeTop)
+        val safeWidth: Int get() = (safeRight - safeLeft).coerceAtLeast(0)
+        val safeHeight: Int get() = (safeBottom - safeTop).coerceAtLeast(0)
+    }
 
     private lateinit var windowManager: WindowManager
     private lateinit var bubbleParams: WindowManager.LayoutParams
@@ -207,9 +224,9 @@ class FloatingBubbleService : Service() {
         }
 
         val bubbleSize = dp(BUBBLE_SIZE_DP)
-        val metrics = resources.displayMetrics
+        val bounds = resolveSafeWindowBounds()
         if (!::bubbleParams.isInitialized) {
-            val (savedX, savedY) = loadSavedPosition(metrics.widthPixels, metrics.heightPixels, bubbleSize)
+            val (savedX, savedY) = loadSavedPosition(bounds, bubbleSize)
             bubbleParams = WindowManager.LayoutParams(
                 bubbleSize,
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -223,6 +240,13 @@ class FloatingBubbleService : Service() {
                 x = savedX
                 y = savedY
             }
+        } else {
+            val minX = bounds.safeLeft
+            val maxX = (bounds.safeRight - bubbleSize).coerceAtLeast(minX)
+            val minY = bounds.safeTop + dp(8)
+            val maxY = (bounds.safeBottom - bubbleSize - dp(8)).coerceAtLeast(minY)
+            bubbleParams.x = bubbleParams.x.coerceIn(minX, maxX)
+            bubbleParams.y = bubbleParams.y.coerceIn(minY, maxY)
         }
 
         val container = createBubbleView()
@@ -253,9 +277,10 @@ class FloatingBubbleService : Service() {
         val (card, urlInput) = createMiniCardView()
         cardView = card
 
+        val bounds = resolveSafeWindowBounds()
         val margin = dp(20)
         val cardParams = WindowManager.LayoutParams(
-            resources.displayMetrics.widthPixels - (margin * 2),
+            (bounds.safeWidth - (margin * 2)).coerceAtLeast(dp(240)),
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -265,6 +290,13 @@ class FloatingBubbleService : Service() {
             gravity = Gravity.CENTER
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = WindowInsets.Type.systemBars() or
+                    WindowInsets.Type.displayCutout() or
+                    WindowInsets.Type.ime()
+            } else {
+                y = (bounds.insetTop - bounds.insetBottom) / 2
+            }
         }
 
         val added = runCatching { windowManager.addView(card, cardParams) }.isSuccess
@@ -367,12 +399,13 @@ class FloatingBubbleService : Service() {
                         showDismissZone()
                     }
                     if (dragging) {
-                        val metrics = resources.displayMetrics
-                        bubbleParams.x = (initialX + dx).coerceIn(0, metrics.widthPixels - bubbleSize)
-                        bubbleParams.y = (initialY + dy).coerceIn(
-                            dp(24),
-                            metrics.heightPixels - bubbleSize - dp(24),
-                        )
+                        val bounds = resolveSafeWindowBounds()
+                        val minX = bounds.safeLeft
+                        val maxX = (bounds.safeRight - bubbleSize).coerceAtLeast(minX)
+                        val minY = bounds.safeTop + dp(8)
+                        val maxY = (bounds.safeBottom - bubbleSize - dp(8)).coerceAtLeast(minY)
+                        bubbleParams.x = (initialX + dx).coerceIn(minX, maxX)
+                        bubbleParams.y = (initialY + dy).coerceIn(minY, maxY)
                         runCatching { windowManager.updateViewLayout(container, bubbleParams) }
                         updateDismissZoneHoverState(
                             bubbleCenterX = bubbleParams.x + bubbleSize / 2f,
@@ -391,13 +424,11 @@ class FloatingBubbleService : Service() {
                         if (shouldDismiss) {
                             dismissServiceFromDropZone()
                         } else {
-                            val metrics = resources.displayMetrics
-                            val midX = (metrics.widthPixels - bubbleSize) / 2
-                            bubbleParams.x = if (bubbleParams.x < midX) {
-                                dp(8)
-                            } else {
-                                metrics.widthPixels - bubbleSize - dp(8)
-                            }
+                            val bounds = resolveSafeWindowBounds()
+                            val midX = bounds.safeLeft + (bounds.safeWidth - bubbleSize) / 2
+                            val leftSnap = bounds.safeLeft + dp(8)
+                            val rightSnap = (bounds.safeRight - bubbleSize - dp(8)).coerceAtLeast(leftSnap)
+                            bubbleParams.x = if (bubbleParams.x < midX) leftSnap else rightSnap
                             runCatching { windowManager.updateViewLayout(container, bubbleParams) }
                             savePosition(bubbleParams.x, bubbleParams.y)
                         }
@@ -519,6 +550,7 @@ class FloatingBubbleService : Service() {
             addView(circle)
         }
 
+        val bounds = resolveSafeWindowBounds()
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -529,7 +561,7 @@ class FloatingBubbleService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = dp(DISMISS_BOTTOM_MARGIN_DP)
+            y = dp(DISMISS_BOTTOM_MARGIN_DP) + bounds.insetBottom
         }
 
         dismissZoneView = root
@@ -540,9 +572,10 @@ class FloatingBubbleService : Service() {
     }
 
     private fun updateDismissZoneHoverState(bubbleCenterX: Float, bubbleCenterY: Float) {
-        val metrics = resources.displayMetrics
-        val targetCenterX = metrics.widthPixels / 2f
-        val targetCenterY = metrics.heightPixels - dp(DISMISS_BOTTOM_MARGIN_DP) - dp(DISMISS_SIZE_DP) / 2f - dp(12)
+        val bounds = resolveSafeWindowBounds()
+        val targetCenterX = bounds.safeLeft + bounds.safeWidth / 2f
+        val targetCenterY =
+            bounds.safeBottom - dp(DISMISS_BOTTOM_MARGIN_DP) - dp(DISMISS_SIZE_DP) / 2f - dp(12)
         val distance = hypot((bubbleCenterX - targetCenterX).toDouble(), (bubbleCenterY - targetCenterY).toDouble())
         val hovered = distance <= dp(76).toDouble()
 
@@ -626,22 +659,34 @@ class FloatingBubbleService : Service() {
 
         val brandLogoView = ImageView(this).apply {
             setImageResource(tokens.logoDrawableRes)
-            contentDescription = "BaixaAi"
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
             layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
-                rightMargin = dp(8)
+                rightMargin = dp(4)
             }
         }
 
-        val titleView = TextView(this).apply {
-            text = "BaixaAi • Acesso Rápido"
-            setTextColor(tokens.textPrimary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
+        val wordmarkView = ImageView(this).apply {
+            setImageResource(tokens.wordmarkDrawableRes)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "BaixaAi"
+            layoutParams = LinearLayout.LayoutParams(dp(78), dp(19)).apply {
+                rightMargin = dp(2)
+            }
+        }
+
+        val subtitleView = TextView(this).apply {
+            text = "• Acesso Rápido"
+            setTextColor(tokens.textSecondary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 1f,
-            )
+            ).apply {
+                rightMargin = dp(8)
+            }
         }
 
         val closeButton = FrameLayout(this).apply {
@@ -662,7 +707,8 @@ class FloatingBubbleService : Service() {
         }
 
         headerRow.addView(brandLogoView)
-        headerRow.addView(titleView)
+        headerRow.addView(wordmarkView)
+        headerRow.addView(subtitleView)
         headerRow.addView(closeButton)
         card.addView(headerRow)
 
@@ -1043,14 +1089,53 @@ class FloatingBubbleService : Service() {
         scheduleCollapseToBubble()
     }
 
-    private fun loadSavedPosition(screenWidth: Int, screenHeight: Int, bubbleSize: Int): Pair<Int, Int> {
+    private fun resolveSafeWindowBounds(): SafeWindowBounds {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.currentWindowMetrics
+            val bounds = metrics.bounds
+            val insets = metrics.windowInsets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+            )
+            return SafeWindowBounds(
+                screenWidth = bounds.width(),
+                screenHeight = bounds.height(),
+                insetLeft = insets.left,
+                insetTop = insets.top,
+                insetRight = insets.right,
+                insetBottom = insets.bottom,
+            )
+        }
+
+        val dm = resources.displayMetrics
+        val topInset = readSystemDimenPx("status_bar_height").coerceAtLeast(dp(24))
+        val bottomInset = readSystemDimenPx("navigation_bar_height")
+        return SafeWindowBounds(
+            screenWidth = dm.widthPixels,
+            screenHeight = dm.heightPixels,
+            insetLeft = 0,
+            insetTop = topInset,
+            insetRight = 0,
+            insetBottom = bottomInset,
+        )
+    }
+
+    private fun readSystemDimenPx(name: String): Int {
+        val resId = resources.getIdentifier(name, "dimen", "android")
+        return if (resId > 0) resources.getDimensionPixelSize(resId) else 0
+    }
+
+    private fun loadSavedPosition(bounds: SafeWindowBounds, bubbleSize: Int): Pair<Int, Int> {
         val prefs = getSharedPreferences(BUBBLE_PREFS_NAME, Context.MODE_PRIVATE)
-        val defaultX = screenWidth - bubbleSize - dp(8)
-        val defaultY = (screenHeight * 0.35f).toInt()
+        val minX = bounds.safeLeft
+        val maxX = (bounds.safeRight - bubbleSize).coerceAtLeast(minX)
+        val minY = bounds.safeTop + dp(8)
+        val maxY = (bounds.safeBottom - bubbleSize - dp(8)).coerceAtLeast(minY)
+        val defaultX = (bounds.safeRight - bubbleSize - dp(8)).coerceIn(minX, maxX)
+        val defaultY = (bounds.safeTop + bounds.safeHeight * 0.35f).toInt().coerceIn(minY, maxY)
         val savedX = prefs.getInt(KEY_POS_X, defaultX)
         val savedY = prefs.getInt(KEY_POS_Y, defaultY)
-        val clampedX = savedX.coerceIn(0, (screenWidth - bubbleSize).coerceAtLeast(0))
-        val clampedY = savedY.coerceIn(dp(24), (screenHeight - bubbleSize - dp(24)).coerceAtLeast(dp(24)))
+        val clampedX = savedX.coerceIn(minX, maxX)
+        val clampedY = savedY.coerceIn(minY, maxY)
         return clampedX to clampedY
     }
 

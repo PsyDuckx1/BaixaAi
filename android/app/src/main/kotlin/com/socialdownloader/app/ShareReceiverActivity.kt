@@ -19,6 +19,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class ShareReceiverActivity : Activity() {
 
@@ -116,17 +118,28 @@ class ShareReceiverActivity : Activity() {
 
         val brandLogoView = ImageView(this).apply {
             setImageResource(tokens.logoDrawableRes)
-            contentDescription = "BaixaAi"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
-                rightMargin = dp(8)
+                rightMargin = dp(4)
+            }
+        }
+
+        val wordmarkView = ImageView(this).apply {
+            setImageResource(tokens.wordmarkDrawableRes)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "BaixaAi"
+            layoutParams = LinearLayout.LayoutParams(dp(78), dp(19)).apply {
+                rightMargin = dp(6)
             }
         }
 
         val badgeView = TextView(this).apply {
-            text = "BaixaAi • $platform"
+            text = platform
             setTextColor(tokens.accent)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = GradientDrawable().apply {
                 setColor(tokens.elevated)
@@ -157,6 +170,7 @@ class ShareReceiverActivity : Activity() {
         }
 
         headerRow.addView(brandLogoView)
+        headerRow.addView(wordmarkView)
         headerRow.addView(badgeView)
         headerRow.addView(spacer)
         headerRow.addView(closeButton)
@@ -361,16 +375,36 @@ class ShareReceiverActivity : Activity() {
         card.addView(qualityOptionsContainer)
         card.addView(actionsRow)
 
+        val baseLeft = dp(16)
+        val baseTop = dp(16)
+        val baseRight = dp(16)
+        val baseBottom = dp(28)
+
         val cardParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
         ).apply {
-            setMargins(dp(16), dp(16), dp(16), dp(28))
+            setMargins(baseLeft, baseTop, baseRight, baseBottom)
         }
 
         root.addView(card, cardParams)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            val params = card.layoutParams as FrameLayout.LayoutParams
+            params.setMargins(
+                baseLeft + insets.left,
+                baseTop + insets.top,
+                baseRight + insets.right,
+                baseBottom + insets.bottom,
+            )
+            card.layoutParams = params
+            windowInsets
+        }
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
     }
 
     private fun createActionButton(

@@ -53,6 +53,9 @@ class _Pacote4FakeDownloader implements DownloaderClient {
   Future<bool> hasOverlayPermission() async => true;
 
   @override
+  Future<bool> requestNotificationPermission() async => true;
+
+  @override
   Future<bool> startFloatingBubble() async => true;
 
   @override

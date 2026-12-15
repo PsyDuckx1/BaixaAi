@@ -12,6 +12,7 @@ import '../services/storage_service.dart';
 import '../services/url_sanitizer.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/brand_wordmark.dart';
 import '../widgets/download_item_card.dart';
 import '../widgets/format_selector.dart';
 import '../widgets/quick_access_permission_sheet.dart';
@@ -62,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _isLoading = true;
   bool _pendingBubbleEnable = false;
   bool _showTutorial = false;
+  bool _notificationPermissionRequestedThisSession = false;
   String _searchQuery = '';
   String _selectedHistoryFilter = 'Todos';
   final Set<String> _autoSharedIds = <String>{};
@@ -92,7 +94,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_cleanupAndRefreshDownloads());
-      unawaited(_checkClipboardSuggestion());
+      if (!_showTutorial) {
+        unawaited(_checkClipboardSuggestion());
+      }
       if (_pendingBubbleEnable) {
         _pendingBubbleEnable = false;
         _completePendingBubbleEnable();
@@ -142,6 +146,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final settings = await _storage.loadSettings();
     final downloads = await _storage.loadDownloads();
     if (!mounted) return;
+    final shouldShowTutorial = !settings.hasSeenTutorial;
     setState(() {
       _settings = settings;
       _selectedFormat = settings.defaultFormat;
@@ -149,14 +154,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _shareOnly = settings.defaultShareOnly;
       _downloads = downloads;
       _isLoading = false;
-      _showTutorial = !settings.hasSeenTutorial;
+      _showTutorial = shouldShowTutorial;
     });
     unawaited(_silentlyCleanupAndRefreshOnStart());
     unawaited(_silentlyEnsureYtdlpUpdated());
-    unawaited(_checkClipboardSuggestion());
+    if (!shouldShowTutorial) {
+      unawaited(_requestNotificationPermissionIfNeeded());
+      unawaited(_checkClipboardSuggestion());
+    }
+  }
+
+  Future<void> _requestNotificationPermissionIfNeeded() async {
+    if (_notificationPermissionRequestedThisSession || _showTutorial) return;
+    _notificationPermissionRequestedThisSession = true;
+    try {
+      await _downloader.requestNotificationPermission();
+    } on MissingPluginException {
+      // Ignora em ambientes sem canal nativo.
+    } catch (_) {
+      // Falha silenciosa.
+    }
   }
 
   Future<void> _checkClipboardSuggestion() async {
+    if (_showTutorial) return;
     if (!_settings.clipboardAutoDetect) {
       if (mounted && _clipboardSuggestion != null) {
         setState(() => _clipboardSuggestion = null);
@@ -168,7 +189,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
       final raw = data?.text?.trim() ?? '';
       final parsed = UrlSanitizer.parse(raw);
-      if (!mounted) return;
+      if (!mounted || _showTutorial) return;
       if (parsed == null ||
           parsed.url == _dismissedClipboardUrl ||
           parsed.url == _detectedUrl?.url ||
@@ -221,6 +242,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
       widget.onSettingsChanged?.call(next);
     }
+    unawaited(_requestNotificationPermissionIfNeeded());
+    unawaited(_checkClipboardSuggestion());
   }
 
   void _openTutorial() {
@@ -804,6 +827,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final tokens = AppTheme.tokensOf(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final filteredDownloads = _filteredDownloads;
     final historyFilters = _availableHistoryFilters;
 
@@ -815,10 +839,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               children: [
                 BrandLogo(size: 30),
                 SizedBox(width: 10),
-                Text(
-                  'BaixaAi',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
+                BrandWordmark(height: 22),
               ],
             ),
             actions: [
@@ -842,9 +863,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   physics: _showTutorial
                       ? const NeverScrollableScrollPhysics()
                       : null,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottomInset),
                   children: [
-                    if (_clipboardSuggestion != null) ...[
+                    if (_clipboardSuggestion != null && !_showTutorial) ...[
                       Container(
                         key: const Key('clipboard_banner'),
                         margin: const EdgeInsets.only(bottom: 12),

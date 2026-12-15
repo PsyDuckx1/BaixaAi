@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/brand_wordmark.dart';
 
 /// Splash screen animada exibida na abertura do app antes da [HomeScreen].
 ///
@@ -69,7 +70,6 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final tokens = AppTheme.tokensOf(context);
-    final textTheme = Theme.of(context).textTheme;
 
     return ColoredBox(
       key: const Key('splash_screen_root'),
@@ -79,22 +79,17 @@ class _SplashScreenState extends State<SplashScreen>
           opacity: _fadeAnimation,
           child: ScaleTransition(
             scale: _scaleAnimation,
-            child: Column(
+            child: const Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const BrandLogo(
+                BrandLogo(
                   key: Key('splash_brand_logo'),
                   size: 88,
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'BaixaAi',
-                  style: textTheme.headlineSmall?.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
-                    decoration: TextDecoration.none,
-                  ),
+                SizedBox(height: 12),
+                BrandWordmark(
+                  key: Key('splash_brand_wordmark'),
+                  width: 136,
                 ),
               ],
             ),

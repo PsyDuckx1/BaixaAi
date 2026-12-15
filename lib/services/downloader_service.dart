@@ -205,6 +205,8 @@ abstract class DownloaderClient {
 
   Future<bool> hasOverlayPermission();
 
+  Future<bool> requestNotificationPermission();
+
   Future<bool> startFloatingBubble();
 
   Future<void> stopFloatingBubble();
@@ -296,6 +298,13 @@ class DownloaderService implements DownloaderClient {
   Future<bool> hasOverlayPermission() async {
     final result =
         await _methodChannel.invokeMethod<bool>('hasOverlayPermission');
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> requestNotificationPermission() async {
+    final result = await _methodChannel
+        .invokeMethod<bool>('requestNotificationPermission');
     return result ?? false;
   }
 

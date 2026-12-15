@@ -37,51 +37,169 @@ class SpotlightTutorialOverlay extends StatefulWidget {
       _SpotlightTutorialOverlayState();
 }
 
-class _SpotlightTutorialOverlayState extends State<SpotlightTutorialOverlay> {
+class _SpotlightTutorialOverlayState extends State<SpotlightTutorialOverlay>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
   Rect? _targetRect;
+  bool _measureScheduled = false;
+  bool _pendingEnsureVisible = false;
+  bool _ensuringVisible = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measureCurrentTarget());
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleMeasure(ensureVisible: true);
   }
 
-  void _measureCurrentTarget() {
-    if (!mounted || widget.steps.isEmpty) return;
-    final step = widget.steps[_currentIndex];
-    final targetContext = step.targetKey.currentContext;
-    if (targetContext == null) {
-      setState(() => _targetRect = null);
-      return;
-    }
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scheduleMeasure();
+  }
+
+  @override
+  void didUpdateWidget(covariant SpotlightTutorialOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.steps.isNotEmpty && _currentIndex >= widget.steps.length) {
+      _currentIndex = widget.steps.length - 1;
+    }
+    _scheduleMeasure();
+  }
+
+  @override
+  void didChangeMetrics() {
+    _scheduleMeasure(ensureVisible: true);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _scheduleMeasure(ensureVisible: true, followUpFrame: true);
+    }
+  }
+
+  void _scheduleMeasure({
+    bool ensureVisible = false,
+    bool followUpFrame = false,
+  }) {
+    if (ensureVisible) {
+      _pendingEnsureVisible = true;
+    }
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      final shouldEnsureVisible = _pendingEnsureVisible;
+      _pendingEnsureVisible = false;
+      _measureCurrentTarget(ensureVisible: shouldEnsureVisible);
+      if (followUpFrame && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _measureCurrentTarget();
+          }
+        });
+      }
+    });
+  }
+
+  Rect? _computeTargetRect(BuildContext targetContext) {
     final renderObject = targetContext.findRenderObject();
     final overlayBox = context.findRenderObject() as RenderBox?;
     if (renderObject is! RenderBox ||
         !renderObject.hasSize ||
         overlayBox == null ||
         !overlayBox.hasSize) {
-      setState(() => _targetRect = null);
-      return;
+      return null;
     }
 
     final topLeft = renderObject.localToGlobal(
       Offset.zero,
       ancestor: overlayBox,
     );
-    final rect = (topLeft & renderObject.size).inflate(6);
+    return (topLeft & renderObject.size).inflate(6);
+  }
+
+  bool _rectChanged(Rect? a, Rect? b) {
+    if (a == null && b == null) return false;
+    if (a == null || b == null) return true;
+    return (a.left - b.left).abs() > 0.5 ||
+        (a.top - b.top).abs() > 0.5 ||
+        (a.right - b.right).abs() > 0.5 ||
+        (a.bottom - b.bottom).abs() > 0.5;
+  }
+
+  Future<void> _ensureTargetVisible(BuildContext targetContext) async {
+    _ensuringVisible = true;
+    try {
+      if (targetContext.mounted) {
+        await Scrollable.ensureVisible(
+          targetContext,
+          duration: Duration.zero,
+          alignment: 0.25,
+        );
+      }
+    } finally {
+      _ensuringVisible = false;
+    }
+    if (mounted) {
+      _scheduleMeasure();
+    }
+  }
+
+  void _measureCurrentTarget({bool ensureVisible = false}) {
+    if (!mounted || widget.steps.isEmpty) return;
+    final step = widget.steps[_currentIndex];
+    final targetContext = step.targetKey.currentContext;
+    if (targetContext == null) {
+      if (_targetRect != null) {
+        setState(() => _targetRect = null);
+      }
+      return;
+    }
+
+    final rect = _computeTargetRect(targetContext);
+    if (rect == null) {
+      if (_targetRect != null) {
+        setState(() => _targetRect = null);
+      }
+      return;
+    }
+
+    if (ensureVisible && !_ensuringVisible) {
+      final overlayBox = context.findRenderObject() as RenderBox?;
+      final padding = MediaQuery.paddingOf(context);
+      final visibleTop = padding.top;
+      final visibleBottom =
+          (overlayBox?.size.height ?? MediaQuery.sizeOf(context).height) -
+              padding.bottom;
+      final isOutsideViewport =
+          rect.top < visibleTop || rect.bottom > visibleBottom;
+      if (isOutsideViewport && Scrollable.maybeOf(targetContext) != null) {
+        _ensureTargetVisible(targetContext);
+        return;
+      }
+    }
+
     if (!mounted) return;
-    setState(() {
-      _targetRect = rect;
-    });
+    if (_rectChanged(_targetRect, rect)) {
+      setState(() {
+        _targetRect = rect;
+      });
+    }
   }
 
   void _goToStep(int nextIndex) {
     setState(() {
       _currentIndex = nextIndex;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measureCurrentTarget());
+    _scheduleMeasure(ensureVisible: true);
   }
 
   void _next() {
@@ -141,6 +259,7 @@ class _SpotlightTutorialOverlayState extends State<SpotlightTutorialOverlay> {
             ),
             if (cutoutRect != null)
               Positioned.fromRect(
+                key: const Key('spotlight_cutout_border'),
                 rect: cutoutRect,
                 child: IgnorePointer(
                   child: Container(
@@ -155,20 +274,20 @@ class _SpotlightTutorialOverlayState extends State<SpotlightTutorialOverlay> {
                 ),
               ),
             Positioned(
-              left: 16,
-              right: 16,
-              top: showBelow
-                  ? (cutoutRect != null
-                      ? (cutoutRect.bottom + 14)
-                          .clamp(padding.top + 16, size.height - 230)
-                      : size.height * 0.34)
-                  : null,
-              bottom: showBelow
-                  ? null
-                  : (size.height - cutoutRect.top + 14)
-                      .clamp(padding.bottom + 16, size.height - 230),
-              child: Container(
-                padding: const EdgeInsets.all(16),
+              left: padding.left + 16,
+              right: padding.right + 16,
+              top: padding.top + 16,
+              bottom: padding.bottom + 16,
+              child: CustomSingleChildLayout(
+                delegate: _SpotlightTooltipLayoutDelegate(
+                  cutoutRect: cutoutRect,
+                  showBelow: showBelow,
+                  safeTop: padding.top + 16,
+                ),
+                child: SingleChildScrollView(
+                  child: Container(
+                    key: const Key('spotlight_tooltip_card'),
+                    padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: tokens.card,
                   borderRadius: BorderRadius.circular(18),
@@ -269,12 +388,57 @@ class _SpotlightTutorialOverlayState extends State<SpotlightTutorialOverlay> {
                     ),
                   ],
                 ),
+                  ),
+                ),
               ),
             ),
           ],
         ),
       ),
     );
+  }
+}
+
+class _SpotlightTooltipLayoutDelegate extends SingleChildLayoutDelegate {
+  const _SpotlightTooltipLayoutDelegate({
+    required this.cutoutRect,
+    required this.showBelow,
+    required this.safeTop,
+  });
+
+  final Rect? cutoutRect;
+  final bool showBelow;
+  final double safeTop;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    return BoxConstraints(
+      minWidth: constraints.maxWidth,
+      maxWidth: constraints.maxWidth,
+      minHeight: 0,
+      maxHeight: constraints.maxHeight,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final maxY = (size.height - childSize.height).clamp(0.0, double.infinity);
+    final hole = cutoutRect;
+    if (hole == null) {
+      return Offset(0, (maxY * 0.4).clamp(0.0, maxY));
+    }
+
+    final desiredY = showBelow
+        ? hole.bottom + 14 - safeTop
+        : hole.top - 14 - childSize.height - safeTop;
+    return Offset(0, desiredY.clamp(0.0, maxY));
+  }
+
+  @override
+  bool shouldRelayout(covariant _SpotlightTooltipLayoutDelegate oldDelegate) {
+    return oldDelegate.cutoutRect != cutoutRect ||
+        oldDelegate.showBelow != showBelow ||
+        oldDelegate.safeTop != safeTop;
   }
 }
 

@@ -24,9 +24,11 @@ class _QuickAccessPermissionSheet extends StatelessWidget {
     final tokens = AppTheme.tokensOf(context);
     final textTheme = Theme.of(context).textTheme;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: Container(
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Container(
         decoration: BoxDecoration(
           color: tokens.card,
           borderRadius: BorderRadius.circular(24),
@@ -136,6 +138,7 @@ class _QuickAccessPermissionSheet extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

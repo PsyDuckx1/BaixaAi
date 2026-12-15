@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="88dp"
+    android:viewportWidth="360"
+    android:viewportHeight="88">
+    <!-- B (traço único contínuo com haste inferior esquerda aberta) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M51,68 H63 C71,68 76.5,62.8 76.5,55.8 C76.5,48.8 71,43.8 63,43.8 H46 H60.5 C68,43.8 73.5,39 73.5,32.5 C73.5,26 68,21 60.5,21 H37.5 V68"
+        android:strokeColor="#FFF4F2FA"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="9.2" />
+    <!-- primeiro a -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M92.5,53.5 A14.5,14.5 0 1,0 121.5,53.5 A14.5,14.5 0 1,0 92.5,53.5 Z"
+        android:strokeColor="#FFF4F2FA"
+        android:strokeWidth="9.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M121.5,39 V68"
+        android:strokeColor="#FFF4F2FA"
+        android:strokeLineCap="round"
+        android:strokeWidth="9.2" />
+    <!-- primeiro i -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M141,40 V68"
+        android:strokeColor="#FFF4F2FA"
+        android:strokeLineCap="round"
+        android:strokeWidth="9.2" />
+    <path
+        android:fillColor="#FF8A6EFF"
+        android:pathData="M136.2,23 A4.8,4.8 0 1,0 145.8,23 A4.8,4.8 0 1,0 136.2,23 Z" />
+    <!-- x -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M162,40 L188,68 M188,40 L162,68"
+        android:strokeColor="#FFF4F2FA"
+        android:strokeLineCap="round"
+        android:strokeWidth="9.2" />
+    <!-- segundo a -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M207.5,53.5 A14.5,14.5 0 1,0 236.5,53.5 A14.5,14.5 0 1,0 207.5,53.5 Z"
+        android:strokeColor="#FFF4F2FA"
+        android:strokeWidth="9.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M236.5,39 V68"
+        android:strokeColor="#FFF4F2FA"
+        android:strokeLineCap="round"
+        android:strokeWidth="9.2" />
+    <!-- A (gradiente diagonal monoAi) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M259,68 L275,26.5 C276.5,22.8 279.5,22.8 281,26.5 L297,68"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="9.2">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="326"
+                android:endY="70"
+                android:startX="262"
+                android:startY="20"
+                android:type="linear">
+                <item
+                    android:color="#FF8A6EFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF7C5CFF"
+                    android:offset="0.65" />
+                <item
+                    android:color="#FF2EE6D6"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M266.5,54.5 H289.5"
+        android:strokeLineCap="round"
+        android:strokeWidth="8.8">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="326"
+                android:endY="70"
+                android:startX="262"
+                android:startY="20"
+                android:type="linear">
+                <item
+                    android:color="#FF8A6EFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF7C5CFF"
+                    android:offset="0.65" />
+                <item
+                    android:color="#FF2EE6D6"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- segundo i com seta de download -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M318,40 V68"
+        android:strokeColor="#FF2EE6D6"
+        android:strokeLineCap="round"
+        android:strokeWidth="9.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M309.5,21.5 L318,29.5 L326.5,21.5"
+        android:strokeColor="#FF2EE6D6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.8" />
+</vector>

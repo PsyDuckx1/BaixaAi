@@ -22,13 +22,13 @@ class MainActivity : FlutterActivity() {
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private val infoExecutor = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingNotificationPermissionResults = mutableListOf<MethodChannel.Result>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val initialTokens = ThemeTokens.resolve(this)
         window.setBackgroundDrawable(ColorDrawable(initialTokens.background))
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(initialTokens.background))
-        requestNotificationPermissionIfNeeded()
         scheduleExpiredTempCleanup()
     }
 
@@ -44,19 +44,42 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success(true)
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            result.success(true)
+            return
+        }
+        val shouldRequest = pendingNotificationPermissionResults.isEmpty()
+        pendingNotificationPermissionResults.add(result)
+        if (shouldRequest) {
+            ActivityCompat.requestPermissions(
                 this,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    REQUEST_NOTIFICATIONS_CODE,
-                )
-            }
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_NOTIFICATIONS_CODE,
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATIONS_CODE) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val callbacks = pendingNotificationPermissionResults.toList()
+            pendingNotificationPermissionResults.clear()
+            callbacks.forEach { it.success(granted) }
         }
     }
 
@@ -129,6 +152,10 @@ class MainActivity : FlutterActivity() {
 
                 "hasOverlayPermission" -> {
                     result.success(Settings.canDrawOverlays(this))
+                }
+
+                "requestNotificationPermission" -> {
+                    requestNotificationPermission(result)
                 }
 
                 "startFloatingBubble" -> {
@@ -259,6 +286,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pendingNotificationPermissionResults.clear()
         updateExecutor.shutdownNow()
         infoExecutor.shutdownNow()
         super.onDestroy()

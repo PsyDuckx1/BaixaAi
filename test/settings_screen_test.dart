@@ -52,6 +52,9 @@ class _FakeDownloaderClient implements DownloaderClient {
   Future<bool> hasOverlayPermission() async => overlayPermission;
 
   @override
+  Future<bool> requestNotificationPermission() async => true;
+
+  @override
   Future<bool> startFloatingBubble() async {
     startBubbleCalls++;
     return overlayPermission;
