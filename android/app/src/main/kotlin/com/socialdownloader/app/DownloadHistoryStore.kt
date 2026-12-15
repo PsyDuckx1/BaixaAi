@@ -285,6 +285,45 @@ object DownloadHistoryStore {
         }
     }
 
+    data class PendingDownloadRecord(
+        val id: String,
+        val url: String,
+        val platform: String,
+        val format: String,
+        val status: String,
+        val shareOnly: Boolean,
+    )
+
+    fun listPendingDownloads(context: Context): List<PendingDownloadRecord> {
+        synchronized(lock) {
+            return runCatching {
+                val prefs = context.getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(DOWNLOADS_KEY, null) ?: return emptyList()
+                val existing = JSONArray(raw)
+                val result = mutableListOf<PendingDownloadRecord>()
+                for (i in 0 until existing.length()) {
+                    val obj = existing.optJSONObject(i) ?: continue
+                    val status = obj.optString("status", "")
+                    if (status != "queued" && status != "downloading") continue
+                    val id = obj.optString("id", "").trim()
+                    val url = obj.optString("url", "").trim()
+                    if (id.isEmpty() || url.isEmpty()) continue
+                    result.add(
+                        PendingDownloadRecord(
+                            id = id,
+                            url = url,
+                            platform = obj.optString("platform", "Mídia").ifBlank { "Mídia" },
+                            format = normalizeFormat(obj.optString("format", "mp4")),
+                            status = status,
+                            shareOnly = obj.optBoolean("shareOnly", false),
+                        ),
+                    )
+                }
+                result
+            }.getOrDefault(emptyList())
+        }
+    }
+
     fun markAllTempItemsExpired(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),

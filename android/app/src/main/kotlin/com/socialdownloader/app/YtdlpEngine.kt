@@ -9,7 +9,14 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import io.flutter.plugin.common.EventChannel
 import java.io.File
+import java.io.RandomAccessFile
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 object DownloadEventBus {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -48,6 +55,9 @@ object YtdlpEngine {
     private var initialized = false
     private val initLock = Any()
     private val updateLock = Any()
+    private val updateInProgress = AtomicBoolean(false)
+    private const val MP4_EPOCH_OFFSET_SECONDS = 2_082_844_800L
+    private const val FFMPEG_REMUX_TIMEOUT_SECONDS = 25L
 
     data class DownloadResult(
         val file: File,
@@ -93,20 +103,28 @@ object YtdlpEngine {
         ensureInitialized(context)
         val appContext = context.applicationContext
         synchronized(updateLock) {
-            val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val now = System.currentTimeMillis()
-            prefs.edit().putLong(KEY_LAST_UPDATE_ATTEMPT_MS, now).apply()
+            updateInProgress.set(true)
+            try {
+                val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                prefs.edit().putLong(KEY_LAST_UPDATE_ATTEMPT_MS, now).apply()
 
-            val status = YoutubeDL.getInstance().updateYoutubeDL(
-                appContext,
-                YoutubeDL.UpdateChannel.STABLE,
-            )
-            prefs.edit().putLong(KEY_LAST_UPDATE_SUCCESS_MS, System.currentTimeMillis()).apply()
-            return status?.name ?: "ALREADY_UP_TO_DATE"
+                val status = YoutubeDL.getInstance().updateYoutubeDL(
+                    appContext,
+                    YoutubeDL.UpdateChannel.STABLE,
+                )
+                prefs.edit().putLong(KEY_LAST_UPDATE_SUCCESS_MS, System.currentTimeMillis()).apply()
+                return status?.name ?: "ALREADY_UP_TO_DATE"
+            } finally {
+                updateInProgress.set(false)
+            }
         }
     }
 
     fun ensureUpdatedIfNeeded(context: Context): String {
+        if (updateInProgress.get()) {
+            return "SKIPPED"
+        }
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
@@ -119,11 +137,18 @@ object YtdlpEngine {
             return "SKIPPED"
         }
 
-        return runCatching {
-            update(appContext)
-        }.getOrElse { error ->
-            Log.w(TAG, "Falha ao atualizar yt-dlp automaticamente; usando versão local.", error)
-            "FAILED"
+        if (!updateInProgress.compareAndSet(false, true)) {
+            return "SKIPPED"
+        }
+        return try {
+            runCatching {
+                update(appContext)
+            }.getOrElse { error ->
+                Log.w(TAG, "Falha ao atualizar yt-dlp automaticamente; usando versão local.", error)
+                "FAILED"
+            }
+        } finally {
+            updateInProgress.set(false)
         }
     }
 
@@ -135,6 +160,7 @@ object YtdlpEngine {
 
         val request = YoutubeDLRequest(url).apply {
             addOption("--no-playlist")
+            addOption("--socket-timeout", "20")
         }
         val info = YoutubeDL.getInstance().getInfo(request)
         val formats = info.formats.orEmpty()
@@ -263,14 +289,18 @@ object YtdlpEngine {
             mkdirs()
         }
 
+        val isAudio = format.equals("audio", ignoreCase = true) ||
+            format.equals("mp3", ignoreCase = true)
+        val startedCreationTimeUtc = formatFfmpegUtc(System.currentTimeMillis())
+
         val request = YoutubeDLRequest(url).apply {
             addOption("--no-playlist")
             addOption("--no-mtime")
             addOption("--restrict-filenames")
+            addOption("--socket-timeout", "25")
+            addOption("--retries", "3")
             addOption("-o", "${workDir.absolutePath}/%(title).80s [%(id)s].%(ext)s")
 
-            val isAudio = format.equals("audio", ignoreCase = true) ||
-                format.equals("mp3", ignoreCase = true)
             if (isAudio) {
                 addOption("-x")
                 addOption("--audio-format", "mp3")
@@ -283,6 +313,10 @@ object YtdlpEngine {
                     addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
                 }
                 addOption("--merge-output-format", "mp4")
+                addOption(
+                    "--postprocessor-args",
+                    "Merger+ffmpeg_o:-metadata creation_time=$startedCreationTimeUtc",
+                )
             }
         }
 
@@ -295,15 +329,227 @@ object YtdlpEngine {
             ?.maxByOrNull { it.length() }
             ?: throw IllegalStateException("Nenhum arquivo de mídia gerado pelo yt-dlp.")
 
-        val cleanTitle = outputFile.nameWithoutExtension
+        val completedAtMs = System.currentTimeMillis()
+        val finalFile = if (!isAudio) {
+            refreshVideoMetadataTimestamp(
+                context = context,
+                videoFile = outputFile,
+                timestampMs = completedAtMs,
+            )
+        } else {
+            outputFile.setLastModified(completedAtMs)
+            outputFile
+        }
+
+        val cleanTitle = finalFile.nameWithoutExtension
             .replace('_', ' ')
             .trim()
-            .ifEmpty { outputFile.name }
+            .ifEmpty { finalFile.name }
 
-        return DownloadResult(file = outputFile, title = cleanTitle)
+        return DownloadResult(file = finalFile, title = cleanTitle)
     }
 
     fun cancel(id: String) {
         YoutubeDL.getInstance().destroyProcessById(id)
+    }
+
+    private fun formatFfmpegUtc(millis: Long): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return sdf.format(Date(millis))
+    }
+
+    /**
+     * Reescreve o metadado interno `creation_time` do vídeo para a data/hora do download
+     * sem reencodar (`-c copy`), garantindo que Galeria e WhatsApp exibam o vídeo no topo.
+     * Caso o remux rápido via FFmpeg falhe, aplica fallback direto nos átomos MP4 (`mvhd`/`tkhd`/`mdhd`).
+     */
+    private fun refreshVideoMetadataTimestamp(
+        context: Context,
+        videoFile: File,
+        timestampMs: Long,
+    ): File {
+        val ext = videoFile.extension.lowercase(Locale.US)
+        val isRemuxableVideo = ext in setOf("mp4", "m4v", "mov", "mkv", "webm")
+        if (!isRemuxableVideo || !videoFile.exists()) {
+            videoFile.setLastModified(timestampMs)
+            return videoFile
+        }
+
+        val remuxed = runCatching {
+            remuxVideoCreationTimeWithFfmpeg(context, videoFile, timestampMs)
+        }.getOrElse { error ->
+            Log.w(TAG, "Remux FFmpeg para atualizar data falhou; usando fallback MP4.", error)
+            false
+        }
+
+        if (!remuxed && ext in setOf("mp4", "m4v", "mov")) {
+            runCatching {
+                patchMp4CreationTimeInPlace(videoFile, timestampMs)
+            }.onFailure { error ->
+                Log.w(TAG, "Fallback de patch MP4 falhou.", error)
+            }
+        }
+
+        videoFile.setLastModified(timestampMs)
+        return videoFile
+    }
+
+    private fun remuxVideoCreationTimeWithFfmpeg(
+        context: Context,
+        videoFile: File,
+        timestampMs: Long,
+    ): Boolean {
+        val appContext = context.applicationContext
+        val nativeLibDir = appContext.applicationInfo.nativeLibraryDir
+        val ffmpegBinary = File(nativeLibDir, "libffmpeg.so")
+        if (!ffmpegBinary.exists() || !ffmpegBinary.canExecute()) {
+            return false
+        }
+
+        val tempOutput = File(
+            videoFile.parentFile,
+            "${videoFile.nameWithoutExtension}.tsfix.${videoFile.extension}",
+        )
+        if (tempOutput.exists()) tempOutput.delete()
+
+        val creationTimeUtc = formatFfmpegUtc(timestampMs)
+        val args = mutableListOf(
+            ffmpegBinary.absolutePath,
+            "-y",
+            "-i",
+            videoFile.absolutePath,
+            "-map",
+            "0",
+            "-c",
+            "copy",
+            "-map_metadata",
+            "-1",
+            "-metadata",
+            "creation_time=$creationTimeUtc",
+        )
+        val ext = videoFile.extension.lowercase(Locale.US)
+        if (ext == "mp4" || ext == "m4v" || ext == "mov") {
+            args.add("-movflags")
+            args.add("+faststart")
+        }
+        args.add(tempOutput.absolutePath)
+
+        val processBuilder = ProcessBuilder(args).apply {
+            redirectErrorStream(true)
+            val ffmpegPkgLib = File(
+                appContext.noBackupFilesDir,
+                "youtubedl-android/packages/ffmpeg/usr/lib",
+            )
+            val libPaths = listOfNotNull(
+                nativeLibDir,
+                ffmpegPkgLib.takeIf { it.exists() }?.absolutePath,
+                environment()["LD_LIBRARY_PATH"]?.takeIf { it.isNotBlank() },
+            ).joinToString(":")
+            if (libPaths.isNotBlank()) {
+                environment()["LD_LIBRARY_PATH"] = libPaths
+            }
+        }
+
+        val process = processBuilder.start()
+        try {
+            // Drena a saída para evitar bloqueio do buffer do subprocesso.
+            val drainThread = Thread {
+                runCatching { process.inputStream.bufferedReader().use { it.readText() } }
+            }.apply { isDaemon = true; start() }
+
+            val finished = process.waitFor(FFMPEG_REMUX_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                tempOutput.delete()
+                return false
+            }
+            runCatching { drainThread.join(1000L) }
+
+            val exitCode = process.exitValue()
+            if (exitCode != 0 || !tempOutput.exists() || tempOutput.length() <= 0L) {
+                tempOutput.delete()
+                return false
+            }
+
+            if (!videoFile.delete()) {
+                tempOutput.copyTo(videoFile, overwrite = true)
+                tempOutput.delete()
+            } else if (!tempOutput.renameTo(videoFile)) {
+                tempOutput.copyTo(videoFile, overwrite = true)
+                tempOutput.delete()
+            }
+            return true
+        } catch (t: Throwable) {
+            runCatching { process.destroyForcibly() }
+            tempOutput.delete()
+            throw t
+        }
+    }
+
+    private fun patchMp4CreationTimeInPlace(file: File, timestampMs: Long) {
+        val mp4EpochSec = (timestampMs / 1000L) + MP4_EPOCH_OFFSET_SECONDS
+        RandomAccessFile(file, "rw").use { raf ->
+            patchMp4Boxes(raf, 0L, raf.length(), mp4EpochSec)
+        }
+    }
+
+    private fun patchMp4Boxes(
+        raf: RandomAccessFile,
+        start: Long,
+        end: Long,
+        mp4EpochSec: Long,
+    ) {
+        var pos = start
+        val typeBytes = ByteArray(4)
+        while (pos + 8L <= end) {
+            raf.seek(pos)
+            val rawSize = raf.readInt().toLong() and 0xFFFFFFFFL
+            raf.readFully(typeBytes)
+            val boxType = String(typeBytes, Charsets.US_ASCII)
+
+            var headerSize = 8L
+            val boxSize = when (rawSize) {
+                0L -> end - pos
+                1L -> {
+                    if (pos + 16L > end) return
+                    headerSize = 16L
+                    raf.readLong()
+                }
+                else -> rawSize
+            }
+
+            if (boxSize < headerSize || pos + boxSize > end) {
+                return
+            }
+
+            val payloadStart = pos + headerSize
+            val payloadEnd = pos + boxSize
+            val payloadSize = payloadEnd - payloadStart
+
+            when (boxType) {
+                "moov", "trak", "mdia" -> {
+                    patchMp4Boxes(raf, payloadStart, payloadEnd, mp4EpochSec)
+                }
+                "mvhd", "tkhd", "mdhd" -> {
+                    if (payloadSize >= 12L) {
+                        raf.seek(payloadStart)
+                        val version = raf.readUnsignedByte()
+                        if (version == 0 && payloadSize >= 12L) {
+                            raf.seek(payloadStart + 4L)
+                            raf.writeInt(mp4EpochSec.toInt())
+                            raf.writeInt(mp4EpochSec.toInt())
+                        } else if (version == 1 && payloadSize >= 20L) {
+                            raf.seek(payloadStart + 4L)
+                            raf.writeLong(mp4EpochSec)
+                            raf.writeLong(mp4EpochSec)
+                        }
+                    }
+                }
+            }
+
+            pos = payloadEnd
+        }
     }
 }

@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -413,8 +415,8 @@ class ShareReceiverActivity : Activity() {
             shareOnly = shareOnly,
         )
 
-        DownloadService.startDownload(
-            context = applicationContext,
+        val started = DownloadService.startDownload(
+            context = this,
             id = downloadId,
             url = url,
             format = format,
@@ -425,15 +427,29 @@ class ShareReceiverActivity : Activity() {
 
         val formatLabel = if (format == "audio" || format == "mp3") "áudio" else "MP4"
         val modeSuffix = if (shareOnly) " para enviar" else ""
+        val feedbackMessage = if (started) {
+            "Baixando $formatLabel$modeSuffix ($platform)..."
+        } else {
+            "Não foi possível iniciar em segundo plano. Abra o BaixaAi para baixar."
+        }
         Toast.makeText(
             applicationContext,
-            "Baixando $formatLabel$modeSuffix ($platform)...",
+            feedbackMessage,
             Toast.LENGTH_SHORT,
         ).show()
 
-        finish()
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        // Mantém a Activity transparente viva por um breve instante para o Android concluir
+        // o despacho do startForegroundService antes de encerrar a tela de compartilhamento.
+        Handler(Looper.getMainLooper()).postDelayed(
+            {
+                if (!isFinishing && !isDestroyed) {
+                    finish()
+                    @Suppress("DEPRECATION")
+                    overridePendingTransition(0, 0)
+                }
+            },
+            150L,
+        )
     }
 
     private fun dp(value: Int): Int {

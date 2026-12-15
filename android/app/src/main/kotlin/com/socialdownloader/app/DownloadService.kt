@@ -10,11 +10,15 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -22,6 +26,11 @@ class DownloadService : Service() {
 
     private val executor = Executors.newFixedThreadPool(2)
     private val activeDownloads = AtomicInteger(0)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val wakeLockGuard = Any()
+    private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile
+    private var lastStartId: Int = -1
     private lateinit var notificationManager: NotificationManager
 
     override fun onCreate() {
@@ -34,6 +43,7 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         when (intent?.action) {
             ACTION_START_DOWNLOAD -> {
                 val id = intent.getStringExtra(EXTRA_ID)
@@ -53,14 +63,16 @@ class DownloadService : Service() {
                 )
 
                 if (id.isNullOrBlank() || url.isNullOrBlank()) {
-                    if (activeDownloads.get() <= 0) {
-                        stopForegroundCompat()
-                        stopSelf()
-                    }
+                    stopIfIdle(startId)
+                    return START_NOT_STICKY
+                }
+
+                if (!activeDownloadIds.add(id)) {
                     return START_NOT_STICKY
                 }
 
                 activeDownloads.incrementAndGet()
+                acquireWakeLock()
                 executor.execute {
                     handleDownload(
                         id = id,
@@ -81,6 +93,49 @@ class DownloadService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun acquireWakeLock() {
+        synchronized(wakeLockGuard) {
+            runCatching {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+                val lock = wakeLock ?: pm.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "$packageName:DownloadWakeLock",
+                ).apply {
+                    setReferenceCounted(false)
+                    wakeLock = this
+                }
+                lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+            }.onFailure { error ->
+                Log.w(TAG, "Não foi possível adquirir WakeLock.", error)
+            }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        synchronized(wakeLockGuard) {
+            runCatching {
+                val lock = wakeLock
+                if (lock != null && lock.isHeld) {
+                    lock.release()
+                }
+            }
+        }
+    }
+
+    private fun stopIfIdle(targetStartId: Int = lastStartId) {
+        mainHandler.post {
+            if (activeDownloads.get() <= 0) {
+                releaseWakeLock()
+                stopForegroundCompat()
+                if (targetStartId > 0) {
+                    stopSelfResult(targetStartId)
+                } else {
+                    stopSelf()
+                }
+            }
+        }
     }
 
     private fun startForegroundCompat(notification: Notification) {
@@ -104,6 +159,8 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        releaseWakeLock()
+        activeDownloadIds.clear()
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -281,9 +338,9 @@ class DownloadService : Service() {
                 errorMessage = message,
             )
         } finally {
+            activeDownloadIds.remove(id)
             if (activeDownloads.decrementAndGet() <= 0) {
-                stopForegroundCompat()
-                stopSelf()
+                stopIfIdle()
             }
         }
     }
@@ -419,6 +476,9 @@ class DownloadService : Service() {
         private const val CHANNEL_PROGRESS_ID = "baixa_ai_download_progress"
         private const val CHANNEL_COMPLETE_ID = "baixa_ai_download_complete"
         private const val FOREGROUND_NOTIFICATION_ID = 1001
+        private const val WAKE_LOCK_TIMEOUT_MS = 15L * 60L * 1000L
+
+        private val activeDownloadIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         const val ACTION_START_DOWNLOAD = "com.socialdownloader.app.action.START_DOWNLOAD"
         const val ACTION_CANCEL_DOWNLOAD = "com.socialdownloader.app.action.CANCEL_DOWNLOAD"
@@ -429,6 +489,8 @@ class DownloadService : Service() {
         const val EXTRA_SHARE_ONLY = "share_only"
         const val EXTRA_MAX_HEIGHT = "max_height"
 
+        fun isDownloadActive(id: String): Boolean = activeDownloadIds.contains(id)
+
         fun startDownload(
             context: Context,
             id: String,
@@ -437,7 +499,7 @@ class DownloadService : Service() {
             platform: String,
             shareOnly: Boolean = false,
             maxHeight: Int? = null,
-        ) {
+        ): Boolean {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_START_DOWNLOAD
                 putExtra(EXTRA_ID, id)
@@ -449,12 +511,111 @@ class DownloadService : Service() {
                     putExtra(EXTRA_MAX_HEIGHT, maxHeight)
                 }
             }
-            try {
+            val started = try {
                 ContextCompat.startForegroundService(context, intent)
+                true
             } catch (e: Exception) {
                 Log.e(TAG, "Falha ao iniciar ForegroundService, tentando startService", e)
-                runCatching { context.startService(intent) }
+                runCatching {
+                    context.startService(intent) != null
+                }.getOrDefault(false)
             }
+
+            if (!started) {
+                val message = "O Android impediu o início em segundo plano. Abra o BaixaAi e toque em tentar novamente."
+                val normalizedFormat = if (format.equals("audio", ignoreCase = true) ||
+                    format.equals("mp3", ignoreCase = true)
+                ) {
+                    "audio"
+                } else {
+                    "mp4"
+                }
+                DownloadHistoryStore.updateDownloadState(
+                    context = context.applicationContext,
+                    id = id,
+                    url = url,
+                    platform = platform,
+                    format = normalizedFormat,
+                    status = "failed",
+                    progress = 0.0,
+                    errorMessage = message,
+                    shareOnly = shareOnly,
+                )
+                DownloadEventBus.emit(
+                    mapOf(
+                        "id" to id,
+                        "url" to url,
+                        "platform" to platform,
+                        "format" to normalizedFormat,
+                        "status" to "failed",
+                        "progress" to 0.0,
+                        "etaSeconds" to 0L,
+                        "errorMessage" to message,
+                        "shareOnly" to shareOnly,
+                    ),
+                )
+            }
+
+            return started
+        }
+
+        /**
+         * Reconcilia downloads que ficaram presos em `queued` ou `downloading` no histórico
+         * sem um worker ativo no `DownloadService` (ex.: bloqueio de segundo plano ou morte do processo).
+         */
+        fun reconcilePendingDownloads(context: Context): Int {
+            val appContext = context.applicationContext
+            val pending = DownloadHistoryStore.listPendingDownloads(appContext)
+            if (pending.isEmpty()) return 0
+
+            val settings = AppSettingsStore.read(appContext)
+            var handledCount = 0
+
+            for (item in pending) {
+                if (activeDownloadIds.contains(item.id)) continue
+
+                if (item.status == "queued") {
+                    val maxHeight = if (item.format == "mp4") settings.maxHeight else null
+                    startDownload(
+                        context = context,
+                        id = item.id,
+                        url = item.url,
+                        format = item.format,
+                        platform = item.platform,
+                        shareOnly = item.shareOnly,
+                        maxHeight = maxHeight,
+                    )
+                    handledCount++
+                } else if (item.status == "downloading") {
+                    val message = "Download interrompido pelo sistema em segundo plano. Toque em tentar novamente."
+                    DownloadHistoryStore.updateDownloadState(
+                        context = appContext,
+                        id = item.id,
+                        url = item.url,
+                        platform = item.platform,
+                        format = item.format,
+                        status = "failed",
+                        progress = 0.0,
+                        errorMessage = message,
+                        shareOnly = item.shareOnly,
+                    )
+                    DownloadEventBus.emit(
+                        mapOf(
+                            "id" to item.id,
+                            "url" to item.url,
+                            "platform" to item.platform,
+                            "format" to item.format,
+                            "status" to "failed",
+                            "progress" to 0.0,
+                            "etaSeconds" to 0L,
+                            "errorMessage" to message,
+                            "shareOnly" to item.shareOnly,
+                        ),
+                    )
+                    handledCount++
+                }
+            }
+            return handledCount
         }
 
         fun cancelDownload(context: Context, id: String) {

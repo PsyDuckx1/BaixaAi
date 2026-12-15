@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         scheduleExpiredTempCleanup()
+        runCatching { DownloadService.reconcilePendingDownloads(this) }
     }
 
     private fun scheduleExpiredTempCleanup() {
@@ -190,9 +191,12 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "cleanupExpiredTempCache" -> {
+                    val reconciled = runCatching {
+                        DownloadService.reconcilePendingDownloads(this)
+                    }.getOrDefault(0)
                     updateExecutor.execute {
                         val removedCount = TempMediaManager.cleanupExpired(applicationContext)
-                        mainHandler.post { result.success(removedCount) }
+                        mainHandler.post { result.success(removedCount + reconciled) }
                     }
                 }
 

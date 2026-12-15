@@ -83,10 +83,12 @@ object TempMediaManager {
         context: Context,
         sourceFile: File,
         saveDirectoryMode: String = "downloads",
+        nowMs: Long = System.currentTimeMillis(),
     ): SavedMedia {
         val mimeType = resolveMimeType(sourceFile)
         val isVideo = mimeType.startsWith("video/")
         val useMovies = saveDirectoryMode == "movies" && isVideo
+        val nowSec = nowMs / 1000L
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val baseDir = if (useMovies) {
@@ -105,6 +107,9 @@ object TempMediaManager {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, sourceFile.name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
+                put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
+                put(MediaStore.MediaColumns.DATE_TAKEN, nowMs)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
 
@@ -121,7 +126,19 @@ object TempMediaManager {
 
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                values.put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
+                values.put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
+                values.put(MediaStore.MediaColumns.DATE_TAKEN, nowMs)
                 resolver.update(uri, values, null, null)
+
+                // Reforça as datas após o scan inicial do MediaProvider ao sair de IS_PENDING.
+                runCatching {
+                    val timestampValues = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
+                        put(MediaStore.MediaColumns.DATE_TAKEN, nowMs)
+                    }
+                    resolver.update(uri, timestampValues, null, null)
+                }
             } catch (e: Exception) {
                 resolver.delete(uri, null, null)
                 throw e
@@ -133,6 +150,11 @@ object TempMediaManager {
                 "BaixaAi",
             )
             val publicFile = File(publicDir, sourceFile.name)
+            runCatching {
+                if (publicFile.exists()) {
+                    publicFile.setLastModified(nowMs)
+                }
+            }
             val resolvedPath = if (publicFile.exists()) publicFile.absolutePath else uri.toString()
 
             return SavedMedia(
@@ -156,6 +178,7 @@ object TempMediaManager {
 
             val targetFile = File(targetDir, sourceFile.name)
             sourceFile.copyTo(targetFile, overwrite = true)
+            targetFile.setLastModified(nowMs)
 
             var scannedUri: Uri? = null
             MediaScannerConnection.scanFile(
