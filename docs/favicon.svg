@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <style>
+    .bg { fill: #EFEAFF; }
+    .arrow { stroke: #0D9488; }
+    .grad-start { stop-color: #7C5CFF; }
+    .grad-mid { stop-color: #5B3BE8; }
+    .grad-end { stop-color: #0D9488; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #1A132B; }
+      .arrow { stroke: #2EE6D6; }
+      .grad-start { stop-color: #8A6EFF; }
+      .grad-mid { stop-color: #7C5CFF; }
+      .grad-end { stop-color: #2EE6D6; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="b-grad" x1="34" y1="12" x2="14" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="grad-start"/>
+      <stop offset="70%" class="grad-mid"/>
+      <stop offset="100%" class="grad-end"/>
+    </linearGradient>
+  </defs>
+  <rect class="bg" width="48" height="48" rx="14"/>
+  <path
+    d="M23 35H28C31.8 35 34.5 32.5 34.5 29C34.5 25.5 31.8 23 28 23H20.5H27C30.5 23 33 20.6 33 17.5C33 14.4 30.5 12 27 12H16V35"
+    stroke="url(#b-grad)"
+    stroke-width="4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    class="arrow"
+    d="M11.5 30.5L16 35L20.5 30.5"
+    stroke-width="4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

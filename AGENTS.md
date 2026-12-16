@@ -14,7 +14,7 @@ Stack: **Flutter (Dart)** + **Android nativo (Kotlin)** com `youtubedl-android` 
 
 ## Regras para Economizar Tokens e Tempo
 
-1. **Escopo mínimo:** leia este arquivo e apenas o **Pacote alvo** da `SPEC` vigente (`SPEC_V1_2.md`). Não varra o repositório inteiro nem leia arquivos fora do pacote.
+1. **Escopo mínimo:** leia este arquivo e apenas o **Pacote alvo** da `SPEC` vigente (`SPEC_V<X>_<Y>.md`). Não varra o repositório inteiro nem leia arquivos fora do pacote.
 2. **Arquivos grandes (> 400 linhas) — NUNCA leia inteiro:** use `rg -n` / `Select-String` para localizar a função/bloco e leia apenas `100–150` linhas:
    - `lib/screens/home_screen.dart`
    - `lib/screens/settings_screen.dart`
@@ -30,6 +30,7 @@ Stack: **Flutter (Dart)** + **Android nativo (Kotlin)** com `youtubedl-android` 
 - **Share Intent (`ACTION_SEND`):** abre mini overlay transparente (`ShareReceiverActivity`) sobre o app atual, dispara o download em background e fecha automaticamente sem tirar o usuário da rede social.
 - **Acesso Rápido flutuante (`SYSTEM_ALERT_WINDOW` + Foreground Service):** **opcional**, controlado por toggle nas configurações e pelo atalho na `HomeScreen`.
 - **URLs:** sempre limpar parâmetros de rastreio (`?s=`, `igsh=`, etc.) antes de passar ao `yt-dlp` (`url_sanitizer.dart` / `UrlSanitizer.kt`).
+- **Site oficial & Download direto (`docs/`):** sempre que uma nova versão do app for lançada, o site deve ser atualizado junto (número da versão no Hero, botão de download do APK, seção `#atualizacoes`, link direto do APK e `docs/assets/qr-download.svg` — o QR Code deve apontar para o download direto que inicia automaticamente no celular via `https://github.com/PsyDuckx1/BaixaAi/releases/latest/download/BaixaAi.apk`).
 
 ## Mapa Direto de Arquivos
 
@@ -46,4 +47,23 @@ Stack: **Flutter (Dart)** + **Android nativo (Kotlin)** com `youtubedl-android` 
   - `mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml` + `drawable(-night)/ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`
   - `drawable/ic_brand_logo_light.xml`, `ic_brand_logo_dark.xml`, `ic_brand_mark_light.xml`, `ic_brand_mark_dark.xml`
   - `drawable(-night)(-v21)/launch_background.xml`
-- **Testes e CI:** `test/` (unitários/widget Dart) e `.github/workflows/build-android-apk.yml`
+- **Testes, Site e CI:** `test/` (unitários/widget Dart), `docs/` (site estático GitHub Pages + `docs/assets/qr-download.svg`) e `.github/workflows/build-android-apk.yml` (build e publicação do `BaixaAi.apk`)
+
+## Fluxo de Trabalho e Prompts Padrão (Qualquer Versão)
+
+- **Executar 1 pacote em um chat zerado:**
+  ```text
+  Leia AGENTS.md e execute apenas o Pacote <N> de SPEC_V<X>_<Y>.md. Leia só os trechos necessários dos arquivos existentes. Ao finalizar, rode flutter analyze e flutter test. Não dê git push ainda.
+  ```
+- **Sincronizar em outra máquina:**
+  ```text
+  Rode git pull origin main, flutter pub get, flutter analyze e flutter test para atualizar e validar o projeto BaixaAi.
+  ```
+- **Finalizar versão (push único + atualização do site/QR + build/Release APK no GitHub Actions):**
+  ```text
+  Atualize a versão do app no pubspec.yaml para <X.Y.Z>+<build>, atualize também o site em docs/index.html (versão no Hero, botão de download do APK, seção #atualizacoes e link direto) e o QR Code em docs/assets/qr-download.svg se necessário, rode flutter analyze e flutter test, faça commit de todas as mudanças da v<X.Y> na main, dê git push origin main para disparar o build/Release do APK e gere a nota de atualização no chat.
+  ```
+- **Regra obrigatória no lançamento de nova versão:**
+  1. Atualizar a versão em `docs/index.html` (badge do Hero, texto do botão `Baixar BaixaAi.apk (vX.Y.Z)`, metadado de versão e card **Mais recente** em `#atualizacoes`).
+  2. Garantir que todos os links `[data-apk-download]` e o QR Code (`docs/assets/qr-download.svg`) apontem para o download direto automático da versão mais recente (`https://github.com/PsyDuckx1/BaixaAi/releases/latest/download/BaixaAi.apk` — se a URL mudar, regerar o `qr-download.svg` obrigatoriamente para o download iniciar automático ao escanear no celular).
+  3. Ao realizar o commit e `git push origin main`, gerar a **nota de atualização (release notes)** diretamente no chat listando novidades, melhorias e correções — **não** criar arquivos extras para isso.

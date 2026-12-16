@@ -7,6 +7,11 @@ on:
       - main
     paths-ignore:
       - '**.md'
+      - 'docs/**'
+      - 'BaixaAi_Site/**'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -51,3 +56,20 @@ jobs:
           name: BaixaAi.apk
           path: BaixaAi.apk
           if-no-files-found: error
+
+      - name: Publish BaixaAi.apk to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          TAG="v${VERSION}"
+          echo "Publishing release ${TAG}..."
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" BaixaAi.apk --clobber
+            gh release edit "${TAG}" --latest
+          else
+            gh release create "${TAG}" BaixaAi.apk \
+              --title "BaixaAí ${TAG}" \
+              --generate-notes \
+              --latest
+          fi
