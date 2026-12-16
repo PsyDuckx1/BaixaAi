@@ -2141,6 +2141,16 @@ code {
   .mosaic-card {
     text-align: center;
     align-items: center;
+    justify-items: center;
+  }
+
+  .is-feature-split .mosaic-copy,
+  .is-bubble-card > div,
+  .is-theme-card > div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
   }
 
   .mosaic-pill {
@@ -2168,7 +2178,15 @@ code {
     text-align: center;
   }
 
+  .cleaner-btn {
+    width: 100%;
+  }
+
   .step-card {
+    text-align: center;
+  }
+
+  .install-steps-card h3 {
     text-align: center;
   }
 
