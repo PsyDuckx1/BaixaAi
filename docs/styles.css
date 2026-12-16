@@ -582,10 +582,11 @@ code {
 
 .hero-copy h1 {
   margin: 0 0 1.1rem;
-  font-size: clamp(2.25rem, 4.3vw, 3.9rem);
+  font-size: clamp(2.1rem, 4.3vw, 3.9rem);
   font-weight: 800;
-  line-height: 1.06;
+  line-height: 1.08;
   letter-spacing: -0.035em;
+  text-wrap: balance;
 }
 
 .text-gradient {
@@ -1009,16 +1010,18 @@ code {
 
 .section-head h2 {
   margin: 0 0 0.7rem;
-  font-size: clamp(1.75rem, 3.2vw, 2.55rem);
+  font-size: clamp(1.65rem, 3.2vw, 2.55rem);
   font-weight: 800;
   letter-spacing: -0.03em;
-  line-height: 1.12;
+  line-height: 1.14;
+  text-wrap: balance;
 }
 
 .section-head p {
   margin: 0;
   color: var(--text-secondary);
   font-size: 1.03rem;
+  text-wrap: pretty;
 }
 
 /* Showcase Carousel (fixed hover padding so cards never clip!) */
@@ -1087,8 +1090,8 @@ code {
 }
 
 .showcase-card {
-  flex: 0 0 88%;
-  scroll-snap-align: start;
+  flex: 0 0 100%;
+  scroll-snap-align: center;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 26px;
@@ -1102,6 +1105,7 @@ code {
 @media (min-width: 680px) {
   .showcase-card {
     flex: 0 0 calc((100% - 1.35rem) / 2);
+    scroll-snap-align: start;
   }
 }
 
@@ -2084,7 +2088,120 @@ code {
   transform: translate(-50%, 0);
 }
 
-/* Mobile Responsive Polish (360px–520px phones) */
+/* Mobile Responsive Polish (tablets/phones <= 679px) */
+@media (max-width: 679px) {
+  .hero-copy {
+    text-align: center;
+  }
+
+  .hero-badge,
+  .hero-lead {
+    margin-inline: auto;
+  }
+
+  .hero-cta {
+    justify-content: center;
+  }
+
+  .hero-metrics {
+    text-align: center;
+  }
+
+  .phone-stage {
+    margin-bottom: 0.35rem;
+  }
+
+  .section-head,
+  .showcase-head {
+    text-align: center;
+    margin-inline: auto;
+    justify-content: center;
+  }
+
+  .carousel-controls {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .carousel-track {
+    padding: 16px 0 22px;
+    margin-inline: 0;
+    gap: 1rem;
+  }
+
+  .showcase-meta {
+    align-items: center;
+    text-align: center;
+  }
+
+  .showcase-tag {
+    align-self: center;
+  }
+
+  .mosaic-card {
+    text-align: center;
+    align-items: center;
+  }
+
+  .mosaic-pill {
+    align-self: center;
+  }
+
+  .mosaic-visual-stat,
+  .mini-pills-row,
+  .quality-showcase {
+    justify-content: center;
+  }
+
+  .bubble-demo,
+  .theme-swatches {
+    justify-self: center;
+    justify-content: center;
+  }
+
+  .link-cleaner-demo {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .cleaner-url {
+    text-align: center;
+  }
+
+  .step-card {
+    text-align: center;
+  }
+
+  .download-info {
+    text-align: center;
+  }
+
+  .download-meta,
+  .download-actions {
+    justify-content: center;
+  }
+
+  .faq-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .footer-brand .brand {
+    justify-content: center;
+  }
+
+  .footer-links {
+    justify-content: center;
+  }
+}
+
+/* Mobile Compact Polish (360px–520px phones) */
 @media (max-width: 520px) {
   .container {
     width: min(100% - 1.5rem, var(--container));

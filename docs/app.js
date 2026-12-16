@@ -79,9 +79,13 @@
     if (pillProgress) {
       pillProgress.style.transform = `scaleX(${ratio.toFixed(4)})`;
     }
-    if (heroPhone && !reduceMotion() && window.scrollY < 750) {
-      const offset = Math.min(26, window.scrollY * 0.055);
-      heroPhone.style.transform = `translateY(${offset.toFixed(1)}px)`;
+    if (heroPhone) {
+      if (!reduceMotion() && window.innerWidth >= 960 && window.scrollY < 750) {
+        const offset = Math.min(26, window.scrollY * 0.055);
+        heroPhone.style.transform = `translateY(${offset.toFixed(1)}px)`;
+      } else {
+        heroPhone.style.transform = "";
+      }
     }
   }
 
