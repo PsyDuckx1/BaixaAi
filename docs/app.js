@@ -420,8 +420,26 @@
     }
   }
 
-  // Localhost preview: inform user instead of hitting a 404 before first public release
-  if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+  // Production click tracking via GoatCounter (ignores localhost preview)
+  if (location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+    const trackEvent = (path, title) => {
+      if (window.goatcounter && typeof window.goatcounter.count === "function") {
+        window.goatcounter.count({ path, title, event: true });
+      }
+    };
+
+    const trackedSelectors = [
+      ["[data-apk-download]", "click/baixar-apk", "Clique em Baixar APK"],
+      ["[data-share-site]", "click/compartilhar-site", "Clique em Compartilhar site"],
+      ['[data-open-dialog="install-dialog"]', "click/guia-instalacao", "Abriu guia de instalação"],
+    ];
+
+    for (const [selector, path, title] of trackedSelectors) {
+      document.querySelectorAll(selector).forEach((el) => {
+        el.addEventListener("click", () => trackEvent(path, title));
+      });
+    }
+  } else {
     const previewDialog = document.getElementById("preview-notice-dialog");
     document.querySelectorAll("[data-apk-download]").forEach((link) => {
       link.addEventListener("click", (e) => {
