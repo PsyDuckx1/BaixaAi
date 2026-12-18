@@ -305,6 +305,7 @@ class DownloadItemCard extends StatelessWidget {
     final advice = DownloadErrorAdvisor.analyze(
       rawError,
       platform: item.platform,
+      url: item.url,
     );
 
     if (advice == null) {

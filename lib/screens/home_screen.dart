@@ -9,6 +9,7 @@ import '../models/app_settings.dart';
 import '../models/app_update_info.dart';
 import '../models/download_item.dart';
 import '../services/app_update_service.dart';
+import '../services/download_error_advisor.dart';
 import '../services/downloader_service.dart';
 import '../services/storage_service.dart';
 import '../services/url_sanitizer.dart';
@@ -1127,6 +1128,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   ),
                                 ],
                               ),
+                              if (DownloadErrorAdvisor.isInstagramStoryUrl(
+                                _detectedUrl!.url,
+                              )) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  key: const Key('instagram_story_notice'),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: tokens.elevated,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: colorScheme.secondary
+                                          .withValues(alpha: 0.35),
+                                      width: AppTheme.borderWidth,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        Icons.info_outline_rounded,
+                                        size: 16,
+                                        color: colorScheme.secondary,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Stories e conteúdos de páginas privadas ou restritas não podem ser baixados sem login por limitação do próprio Instagram.',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                            color: tokens.textSecondary,
+                                            height: 1.3,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                               if (_videoPreview != null) ...[
                                 const SizedBox(height: 10),
                                 VideoPreviewCard(

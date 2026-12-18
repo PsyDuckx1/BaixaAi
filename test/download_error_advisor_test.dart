@@ -59,6 +59,32 @@ void main() {
       expect(advice.suggestEngineUpdate, isTrue);
     });
 
+    test('identifica link de Story do Instagram e explica exigência de login', () {
+      expect(
+        DownloadErrorAdvisor.isInstagramStoryUrl(
+          'https://www.instagram.com/stories/usuario/1234567890/',
+        ),
+        isTrue,
+      );
+      expect(
+        DownloadErrorAdvisor.isInstagramStoryUrl(
+          'https://www.instagram.com/reel/abc123/',
+        ),
+        isFalse,
+      );
+
+      final advice = DownloadErrorAdvisor.analyze(
+        '[Instagram] 123: Requested content is not available, rate-limit reached or login required.',
+        platform: 'Instagram',
+        url: 'https://www.instagram.com/stories/usuario/1234567890/',
+      );
+
+      expect(advice, isNotNull);
+      expect(advice!.title, 'Stories do Instagram exigem login');
+      expect(advice.suggestEngineUpdate, isFalse);
+      expect(advice.suggestion, contains('páginas privadas ou restritas'));
+    });
+
     test('retorna null para erro genérico ou cancelamento', () {
       expect(DownloadErrorAdvisor.analyze('Download cancelado.'), isNull);
       expect(DownloadErrorAdvisor.analyze('   '), isNull);

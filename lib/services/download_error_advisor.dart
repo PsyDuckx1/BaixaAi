@@ -61,7 +61,7 @@ abstract final class DownloadErrorAdvisor {
       suggestion:
           '1. Atualize o motor yt-dlp abaixo e tente novamente.\n'
           '2. Se continuar, alterne entre Wi-Fi e dados móveis (4G/5G) ou ligue/desligue o Modo Avião por 5s para renovar o IP.\n'
-          '3. Posts de contas privadas não podem ser baixados sem login.',
+          '3. Stories e conteúdos de páginas privadas ou restritas não podem ser baixados sem login por limitação do próprio Instagram.',
       suggestEngineUpdate: true,
     ),
     _ErrorRule(
@@ -95,9 +95,9 @@ abstract final class DownloadErrorAdvisor {
         'has been deleted',
         'http error 404',
       ],
-      title: 'Conteúdo indisponível ou privado',
+      title: 'Conteúdo indisponível, privado ou restrito',
       suggestion:
-          'Este vídeo pode ter sido apagado ou pertencer a uma conta privada.',
+          'Este conteúdo pode ter sido apagado ou pertencer a uma página privada/restrita, que exige login por limitação da rede social.',
     ),
     _ErrorRule(
       category: DownloadErrorCategory.unsupportedOrExtractor,
@@ -114,18 +114,47 @@ abstract final class DownloadErrorAdvisor {
     ),
   ];
 
+  /// Indica se a [url] aponta para um Story do Instagram (`/stories/`).
+  static bool isInstagramStoryUrl(String? url) {
+    final normalized = url?.trim().toLowerCase() ?? '';
+    if (normalized.isEmpty) return false;
+    final uri = Uri.tryParse(normalized);
+    final host = uri?.host ?? '';
+    final isInstagramHost = host == 'instagram.com' ||
+        host.endsWith('.instagram.com') ||
+        host == 'instagr.am' ||
+        host.endsWith('.instagr.am');
+    if (!isInstagramHost) return false;
+    return uri!.path.contains('/stories/');
+  }
+
   /// Retorna um [DownloadErrorAdvice] quando a mensagem corresponde a um erro
   /// conhecido, ou `null` quando não há orientação específica aplicável.
   static DownloadErrorAdvice? analyze(
     String? errorMessage, {
     String? platform,
+    String? url,
   }) {
     final normalized = errorMessage?.trim().toLowerCase() ?? '';
     if (normalized.isEmpty) return null;
 
+    final isStoryUrl = isInstagramStoryUrl(url);
+
     for (final rule in _rules) {
       final matched = rule.patterns.any(normalized.contains);
       if (!matched) continue;
+
+      if (isStoryUrl &&
+          (rule.category == DownloadErrorCategory.rateLimitOrAuth ||
+              rule.category == DownloadErrorCategory.unavailableOrPrivate)) {
+        return const DownloadErrorAdvice(
+          category: DownloadErrorCategory.rateLimitOrAuth,
+          title: 'Stories do Instagram exigem login',
+          suggestion:
+              'Stories e conteúdos de páginas privadas ou restritas não podem ser baixados sem login por limitação do próprio Instagram.',
+          suggestEngineUpdate: false,
+        );
+      }
 
       final isInstagram = (platform?.toLowerCase() == 'instagram') ||
           normalized.contains('[instagram]');
