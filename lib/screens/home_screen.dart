@@ -7,10 +7,12 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/app_settings.dart';
 import '../models/download_item.dart';
+import '../services/app_update_service.dart';
 import '../services/downloader_service.dart';
 import '../services/storage_service.dart';
 import '../services/url_sanitizer.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_update_sheet.dart';
 import '../widgets/brand_logo.dart';
 import '../widgets/brand_wordmark.dart';
 import '../widgets/download_item_card.dart';
@@ -25,11 +27,13 @@ class HomeScreen extends StatefulWidget {
     super.key,
     this.storageService,
     this.downloaderService,
+    this.updateService,
     this.onSettingsChanged,
   });
 
   final StorageService? storageService;
   final DownloaderClient? downloaderService;
+  final AppUpdateService? updateService;
   final ValueChanged<AppSettings>? onSettingsChanged;
 
   @override
@@ -39,6 +43,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final StorageService _storage;
   late final DownloaderClient _downloader;
+  late final AppUpdateService _updateService;
   final TextEditingController _urlController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   StreamSubscription<DownloadProgressEvent>? _progressSub;
@@ -64,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _pendingBubbleEnable = false;
   bool _showTutorial = false;
   bool _notificationPermissionRequestedThisSession = false;
+  bool _updateCheckRequestedThisSession = false;
   String _searchQuery = '';
   String _selectedHistoryFilter = 'Todos';
   final Set<String> _autoSharedIds = <String>{};
@@ -74,6 +80,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _storage = widget.storageService ?? StorageService();
     _downloader = widget.downloaderService ?? DownloaderService();
+    _updateService =
+        widget.updateService ?? AppUpdateService(storage: _storage);
     _urlController.addListener(_onUrlChanged);
     _progressSub = _downloader.progressStream.listen(_onDownloadProgress);
     _loadInitialData();
@@ -161,6 +169,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!shouldShowTutorial) {
       unawaited(_requestNotificationPermissionIfNeeded());
       unawaited(_checkClipboardSuggestion());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_showTutorial) {
+          unawaited(_silentlyCheckForAppUpdate());
+        }
+      });
+    }
+  }
+
+  Future<void> _silentlyCheckForAppUpdate() async {
+    if (_updateCheckRequestedThisSession || _showTutorial) return;
+    _updateCheckRequestedThisSession = true;
+    try {
+      final updateInfo = await _updateService.checkForUpdate(force: false);
+      if (!mounted ||
+          _showTutorial ||
+          updateInfo == null ||
+          !updateInfo.hasUpdate) {
+        return;
+      }
+      await showAppUpdateSheet(
+        context,
+        updateInfo: updateInfo,
+        updateService: _updateService,
+        allowIgnore: true,
+      );
+    } catch (_) {
+      // Falha silenciosa: nunca exibir erro de rede na abertura.
     }
   }
 
@@ -583,6 +618,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           initialSettings: _settings,
           storageService: _storage,
           downloaderService: _downloader,
+          updateService: _updateService,
           onSettingsChanged: (updated) {
             if (mounted) {
               setState(() {

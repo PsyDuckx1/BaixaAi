@@ -4,8 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/app_settings.dart';
+import '../models/app_update_info.dart';
+import '../services/app_update_service.dart';
 import '../services/downloader_service.dart';
 import '../services/storage_service.dart';
+import '../widgets/app_update_sheet.dart';
 import '../widgets/quick_access_permission_sheet.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -14,12 +17,14 @@ class SettingsScreen extends StatefulWidget {
     required this.initialSettings,
     required this.storageService,
     required this.downloaderService,
+    this.updateService,
     this.onSettingsChanged,
   });
 
   final AppSettings initialSettings;
   final StorageService storageService;
   final DownloaderClient downloaderService;
+  final AppUpdateService? updateService;
   final ValueChanged<AppSettings>? onSettingsChanged;
 
   @override
@@ -28,19 +33,26 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
+  late final AppUpdateService _updateService;
   late AppSettings _settings;
   DateTime? _lastYtdlpUpdate;
+  DateTime? _lastAppUpdateCheck;
+  InstalledAppVersion? _installedVersion;
   TempCacheStats _cacheStats = const TempCacheStats();
   bool _isUpdatingEngine = false;
   bool _isClearingCache = false;
+  bool _isCheckingAppUpdate = false;
   bool _pendingQuickAccessEnable = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _updateService =
+        widget.updateService ?? AppUpdateService(storage: widget.storageService);
     _settings = widget.initialSettings;
-    _loadMaintenanceInfo();
+    unawaited(_loadMaintenanceInfo());
+    unawaited(_loadAppUpdateInfo());
   }
 
   @override
@@ -87,6 +99,16 @@ class _SettingsScreenState extends State<SettingsScreen>
     setState(() {
       _lastYtdlpUpdate = lastUpdate;
       _cacheStats = stats;
+    });
+  }
+
+  Future<void> _loadAppUpdateInfo() async {
+    final lastAppCheck = await _updateService.getLastUpdateCheckAt();
+    final installedVersion = await _updateService.getInstalledVersion();
+    if (!mounted) return;
+    setState(() {
+      _lastAppUpdateCheck = lastAppCheck;
+      _installedVersion = installedVersion;
     });
   }
 
@@ -211,6 +233,55 @@ class _SettingsScreenState extends State<SettingsScreen>
         setState(() => _isClearingCache = false);
       }
     }
+  }
+
+  Future<void> _checkForAppUpdatesNow() async {
+    if (_isCheckingAppUpdate) return;
+    setState(() => _isCheckingAppUpdate = true);
+    try {
+      final updateInfo = await _updateService.checkForUpdate(force: true);
+      final lastCheck = await _updateService.getLastUpdateCheckAt();
+      final installed = await _updateService.getInstalledVersion();
+      if (!mounted) return;
+      setState(() {
+        _lastAppUpdateCheck = lastCheck;
+        _installedVersion = installed;
+        _isCheckingAppUpdate = false;
+      });
+
+      if (updateInfo != null && updateInfo.hasUpdate) {
+        await showAppUpdateSheet(
+          context,
+          updateInfo: updateInfo,
+          updateService: _updateService,
+          allowIgnore: false,
+        );
+      } else {
+        final currentVersion = normalizeSemver(
+          updateInfo?.currentVersion ?? installed.versionName,
+        );
+        final versionText =
+            currentVersion.isEmpty ? installed.versionName : currentVersion;
+        _showMessage('Você já está na versão mais recente (v$versionText).');
+      }
+    } catch (_) {
+      _showMessage(
+        'Não foi possível verificar atualizações agora. Verifique sua conexão.',
+      );
+    } finally {
+      if (mounted && _isCheckingAppUpdate) {
+        setState(() => _isCheckingAppUpdate = false);
+      }
+    }
+  }
+
+  String _formatInstalledVersionLabel() {
+    final raw = _installedVersion?.versionName;
+    if (raw == null || raw.trim().isEmpty) {
+      return 'BaixaAi';
+    }
+    final normalized = normalizeSemver(raw);
+    return 'BaixaAi v${normalized.isEmpty ? raw.trim() : normalized}';
   }
 
   void _showMessage(String message) {
@@ -568,6 +639,68 @@ class _SettingsScreenState extends State<SettingsScreen>
                       _isClearingCache
                           ? 'Limpando cache...'
                           : 'Limpar cache temporário agora',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SectionTitle(
+            icon: Icons.system_update_rounded,
+            title: 'Atualizações do App',
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.verified_outlined,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _formatInstalledVersionLabel(),
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Última verificação: ${_formatDateTime(_lastAppUpdateCheck)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.tonalIcon(
+                    onPressed:
+                        _isCheckingAppUpdate ? null : _checkForAppUpdatesNow,
+                    icon: _isCheckingAppUpdate
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.system_update_alt_rounded),
+                    label: Text(
+                      _isCheckingAppUpdate
+                          ? 'Verificando atualizações...'
+                          : 'Verificar atualizações',
                     ),
                   ),
                 ],

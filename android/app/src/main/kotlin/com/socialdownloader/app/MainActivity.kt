@@ -20,9 +20,13 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val updateExecutor = Executors.newSingleThreadExecutor()
+    private val apkUpdateExecutor = Executors.newSingleThreadExecutor()
     private val infoExecutor = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingNotificationPermissionResults = mutableListOf<MethodChannel.Result>()
+
+    @Volatile
+    private var updaterEventSink: EventChannel.EventSink? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val initialTokens = ThemeTokens.resolve(this)
@@ -30,6 +34,7 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(initialTokens.background))
         scheduleExpiredTempCleanup()
+        scheduleUpdateCacheCleanup()
     }
 
     override fun onResume() {
@@ -41,6 +46,12 @@ class MainActivity : FlutterActivity() {
     private fun scheduleExpiredTempCleanup() {
         updateExecutor.execute {
             runCatching { TempMediaManager.cleanupExpired(applicationContext) }
+        }
+    }
+
+    private fun scheduleUpdateCacheCleanup() {
+        updateExecutor.execute {
+            runCatching { AppUpdater.cleanupUpdateCache(applicationContext) }
         }
     }
 
@@ -283,11 +294,80 @@ class MainActivity : FlutterActivity() {
                 DownloadEventBus.eventSink = null
             }
         })
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            UPDATER_METHOD_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInstalledVersion" -> {
+                    result.success(AppUpdater.getInstalledVersion(applicationContext))
+                }
+
+                "canInstallPackages" -> {
+                    result.success(AppUpdater.canInstallPackages(applicationContext))
+                }
+
+                "openInstallPermissionSettings" -> {
+                    result.success(AppUpdater.openInstallPermissionSettings(this))
+                }
+
+                "downloadUpdateApk" -> {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "url é obrigatória.", null)
+                        return@setMethodCallHandler
+                    }
+                    apkUpdateExecutor.execute {
+                        AppUpdater.downloadApk(
+                            context = applicationContext,
+                            url = url.trim(),
+                        ) { event ->
+                            mainHandler.post {
+                                updaterEventSink?.success(event)
+                            }
+                        }
+                    }
+                    result.success(true)
+                }
+
+                "cancelUpdateDownload" -> {
+                    result.success(AppUpdater.cancelDownload())
+                }
+
+                "installApk" -> {
+                    val filePath = call.argument<String>("filePath")
+                    if (filePath.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "filePath é obrigatório.", null)
+                        return@setMethodCallHandler
+                    }
+                    result.success(AppUpdater.installApk(this, filePath))
+                }
+
+                else -> result.notImplemented()
+            }
+        }
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            UPDATER_EVENT_CHANNEL,
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                updaterEventSink = events
+            }
+
+            override fun onCancel(arguments: Any?) {
+                updaterEventSink = null
+            }
+        })
     }
 
     override fun onDestroy() {
         pendingNotificationPermissionResults.clear()
+        updaterEventSink = null
+        AppUpdater.cancelDownload()
         updateExecutor.shutdownNow()
+        apkUpdateExecutor.shutdownNow()
         infoExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -295,6 +375,8 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val METHOD_CHANNEL = "com.socialdownloader/ytdlp"
         private const val EVENT_CHANNEL = "com.socialdownloader/ytdlp_progress"
+        private const val UPDATER_METHOD_CHANNEL = "com.socialdownloader/updater"
+        private const val UPDATER_EVENT_CHANNEL = "com.socialdownloader/updater_progress"
         private const val REQUEST_NOTIFICATIONS_CODE = 3001
     }
 }

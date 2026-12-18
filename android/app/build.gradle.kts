@@ -1,8 +1,52 @@
+import java.io.File
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+}
+
+val releaseKeystorePath =
+    keystoreProperties.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseKeystorePassword =
+    keystoreProperties.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias =
+    keystoreProperties.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword =
+    keystoreProperties.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+
+val releaseKeystoreFile = releaseKeystorePath?.let { path ->
+    val rawFile = File(path)
+    val fromAndroidRoot = rootProject.file(path)
+    val fromAppModule = file(path)
+    val fromRepoRoot = rootProject.rootDir.parentFile?.resolve(path)
+    when {
+        rawFile.isAbsolute -> rawFile
+        fromAndroidRoot.exists() -> fromAndroidRoot
+        fromAppModule.exists() -> fromAppModule
+        fromRepoRoot != null && fromRepoRoot.exists() -> fromRepoRoot
+        else -> fromAndroidRoot
+    }
+}
+
+val hasReleaseSigning =
+    releaseKeystoreFile != null &&
+        releaseKeystoreFile.exists() &&
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.socialdownloader.app"
@@ -32,11 +76,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) {
+                logger.lifecycle("BaixaAi: signing release build with configured release keystore (${releaseKeystoreFile?.name}).")
+                signingConfigs.getByName("release")
+            } else {
+                logger.lifecycle("BaixaAi: release keystore not configured; falling back to debug signingConfig.")
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
