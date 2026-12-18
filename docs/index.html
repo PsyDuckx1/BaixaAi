@@ -18,8 +18,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261217-1">
-  <script src="app.js?v=20261217-1" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261218-1">
+  <script src="app.js?v=20261218-1" defer></script>
   <script data-goatcounter="https://baixaaiapp.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
@@ -720,6 +720,7 @@
               <li>Versão instalada no rodapé do app com atalho em 1 toque para checar atualizações.</li>
               <li>Barra de navegação corrigida no Android/Xiaomi para acompanhar o Midnight Purple sem faixa branca.</li>
               <li>Correção definitiva do “X” da bolinha flutuante com encaixe magnético, feedback tátil e fechamento imediato.</li>
+              <li>Diagnóstico inteligente de erros (como rate-limit do Instagram) com sugestão de correção e botão direto para atualizar o <code>yt-dlp</code>.</li>
             </ul>
           </article>
 
@@ -870,6 +871,17 @@
             <summary>É seguro instalar o APK fora da Play Store?</summary>
             <div class="details-body">
               <p>Sim. Todo o código é compilado diretamente no repositório do projeto sem anúncios, sem login e sem rastreadores. O download dos vídeos acontece localmente no seu aparelho usando <code>yt-dlp</code> e <code>ffmpeg</code> embutidos.</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Deu erro “rate-limit reached or login required” no Instagram. O que fazer?</summary>
+            <div class="details-body">
+              <p>Esse erro acontece quando o Instagram limita temporariamente o IP da sua conexão para downloads sem login ou quando o motor local precisa ser atualizado.</p>
+              <p><strong>Como resolver:</strong></p>
+              <p>1. Toque em <strong>Atualizar yt-dlp</strong> no card do erro (ou em <strong>Configurações → Atualizar yt-dlp agora</strong>) e tente novamente.</p>
+              <p>2. Se continuar, alterne entre <strong>Wi-Fi e dados móveis (4G/5G)</strong> — ou ligue e desligue o <strong>Modo Avião</strong> por 5 segundos para renovar seu IP — e toque em <strong>Tentar novamente</strong>.</p>
+              <p><em>Observação:</em> publicações de contas privadas ou restritas exigem login e não podem ser baixadas anonimamente.</p>
             </div>
           </details>
 

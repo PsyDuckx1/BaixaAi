@@ -2016,6 +2016,10 @@ code {
   margin: 0;
 }
 
+.details-body p + p {
+  margin-top: 0.55rem;
+}
+
 /* Footer */
 .site-footer {
   padding: 2.4rem 0;

@@ -73,6 +73,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _updateCheckRequestedThisSession = false;
   InstalledAppVersion? _installedVersion;
   bool _isCheckingAppUpdate = false;
+  bool _isUpdatingEngine = false;
   String _searchQuery = '';
   String _selectedHistoryFilter = 'Todos';
   final Set<String> _autoSharedIds = <String>{};
@@ -840,6 +841,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _updateYtdlpFromCard() async {
+    if (_isUpdatingEngine) return;
+    setState(() => _isUpdatingEngine = true);
+    try {
+      final result = await _downloader.updateYtdlp();
+      await _storage.saveLastYtdlpUpdate(DateTime.now());
+      if (!mounted) return;
+      if (result == 'DONE') {
+        _showMessage(
+          'Motor yt-dlp atualizado! Agora toque em "Tentar novamente".',
+        );
+      } else if (result == 'ALREADY_UP_TO_DATE') {
+        _showMessage(
+          'O motor yt-dlp já está atualizado. Alterne entre Wi-Fi e 4G/5G (ou Modo Avião por 5s) e tente novamente.',
+        );
+      } else {
+        _showMessage('Status do motor yt-dlp: $result');
+      }
+    } on MissingPluginException {
+      _showMessage('Disponível apenas no dispositivo Android.');
+    } on PlatformException catch (e) {
+      _showMessage(e.message ?? 'Não foi possível atualizar o yt-dlp.');
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingEngine = false);
+      }
+    }
+  }
+
   Future<void> _clearHistory() async {
     await _storage.clearDownloads();
     if (!mounted) return;
@@ -1409,6 +1439,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           onSaveToGallery: item.shareOnly && !item.isExpired()
                               ? () => _promoteTempToGallery(item)
                               : null,
+                          onUpdateEngine: _updateYtdlpFromCard,
+                          isUpdatingEngine: _isUpdatingEngine,
                         ),
                       ),
                     const SizedBox(height: 24),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/download_item.dart';
+import '../services/download_error_advisor.dart';
 import '../theme/app_theme.dart';
 
 class DownloadItemCard extends StatelessWidget {
@@ -13,6 +14,8 @@ class DownloadItemCard extends StatelessWidget {
     this.onRetry,
     this.onCancel,
     this.onSaveToGallery,
+    this.onUpdateEngine,
+    this.isUpdatingEngine = false,
   });
 
   final DownloadItem item;
@@ -22,6 +25,8 @@ class DownloadItemCard extends StatelessWidget {
   final VoidCallback? onRetry;
   final VoidCallback? onCancel;
   final VoidCallback? onSaveToGallery;
+  final VoidCallback? onUpdateEngine;
+  final bool isUpdatingEngine;
 
   String? _formatDuration(int? seconds) {
     if (seconds == null || seconds <= 0) return null;
@@ -231,25 +236,7 @@ class DownloadItemCard extends StatelessWidget {
             if (item.status == DownloadStatus.failed &&
                 item.errorMessage != null) ...[
               const SizedBox(height: 8),
-              Text(
-                item.errorMessage!,
-                maxLines: 5,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.error,
-                ),
-              ),
-              if (onRetry != null) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('Tentar novamente'),
-                  ),
-                ),
-              ],
+              _buildFailedSection(context, theme, colorScheme, tokens),
             ],
             if (isTempExpired) ...[
               const SizedBox(height: 8),
@@ -305,6 +292,139 @@ class DownloadItemCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildFailedSection(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme colorScheme,
+    AppThemeTokens tokens,
+  ) {
+    final rawError = item.errorMessage!;
+    final advice = DownloadErrorAdvisor.analyze(
+      rawError,
+      platform: item.platform,
+    );
+
+    if (advice == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            rawError,
+            maxLines: 5,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.error,
+            ),
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Tentar novamente'),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: Key('error_advice_${item.id}'),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: tokens.elevated,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: colorScheme.error.withValues(alpha: 0.28),
+              width: AppTheme.borderWidth,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.tips_and_updates_rounded,
+                    size: 16,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      advice.title,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                advice.suggestion,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurface,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                rawError,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.error.withValues(alpha: 0.9),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if ((advice.suggestEngineUpdate && onUpdateEngine != null) ||
+            onRetry != null) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (advice.suggestEngineUpdate && onUpdateEngine != null)
+                FilledButton.tonalIcon(
+                  key: Key('update_engine_btn_${item.id}'),
+                  onPressed: isUpdatingEngine ? null : onUpdateEngine,
+                  icon: isUpdatingEngine
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.system_update_alt_rounded, size: 18),
+                  label: Text(
+                    isUpdatingEngine
+                        ? 'Atualizando yt-dlp...'
+                        : 'Atualizar yt-dlp',
+                  ),
+                ),
+              if (onRetry != null)
+                OutlinedButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Tentar novamente'),
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
