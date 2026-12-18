@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 @immutable
@@ -144,6 +145,21 @@ class AppTheme {
     );
   }
 
+  static SystemUiOverlayStyle systemUiOverlayStyleFor(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final tokens = isDark ? AppThemeTokens.dark : AppThemeTokens.light;
+    return SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: tokens.background,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness:
+          isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    );
+  }
+
   static ThemeData light() => _build(
         brightness: Brightness.light,
         tokens: AppThemeTokens.light,
@@ -194,6 +210,7 @@ class AppTheme {
         backgroundColor: tokens.background,
         foregroundColor: tokens.textPrimary,
         surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: systemUiOverlayStyleFor(brightness),
         titleSpacing: 16,
       ),
       cardTheme: CardThemeData(

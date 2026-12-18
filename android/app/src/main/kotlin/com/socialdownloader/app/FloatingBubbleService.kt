@@ -28,6 +28,7 @@ import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -50,6 +51,7 @@ import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 class FloatingBubbleService : Service() {
 
@@ -89,6 +91,8 @@ class FloatingBubbleService : Service() {
     private var dismissCircleView: FrameLayout? = null
     private var dismissIconView: ImageView? = null
     private var isOverDismissZone = false
+    @Volatile
+    private var isStopping = false
 
     private var cardView: View? = null
     private var isExpanded = false
@@ -111,7 +115,19 @@ class FloatingBubbleService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            isStopping = true
             AppSettingsStore.updateFloatingBubbleEnabled(applicationContext, false)
+            stopReadyAnimations()
+            mainHandler.removeCallbacksAndMessages(null)
+            hideKeyboard(cardView)
+            hideDismissZone()
+            removeViewSafely(bubbleContainer)
+            removeViewSafely(cardView)
+            bubbleContainer = null
+            bubbleCircleView = null
+            readyPillView = null
+            cardView = null
+            isExpanded = false
             stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
@@ -119,12 +135,14 @@ class FloatingBubbleService : Service() {
 
         startForegroundCompat(buildNotification())
 
-        if (!Settings.canDrawOverlays(this)) {
+        if (!AppSettingsStore.read(this).floatingBubbleEnabled || !Settings.canDrawOverlays(this)) {
+            isStopping = true
             stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
         }
 
+        isStopping = false
         if (bubbleContainer == null && cardView == null) {
             mainHandler.post { showBubble() }
         }
@@ -134,6 +152,7 @@ class FloatingBubbleService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isStopping = true
         DownloadEventBus.removeListener(downloadEventListener)
         stopReadyAnimations()
         mainHandler.removeCallbacksAndMessages(null)
@@ -209,7 +228,12 @@ class FloatingBubbleService : Service() {
     }
 
     private fun showBubble() {
+        if (isStopping || !AppSettingsStore.read(this).floatingBubbleEnabled) {
+            return
+        }
         if (!Settings.canDrawOverlays(this)) {
+            isStopping = true
+            stopForegroundCompat()
             stopSelf()
             return
         }
@@ -404,34 +428,52 @@ class FloatingBubbleService : Service() {
                         val maxX = (bounds.safeRight - bubbleSize).coerceAtLeast(minX)
                         val minY = bounds.safeTop + dp(8)
                         val maxY = (bounds.safeBottom - bubbleSize - dp(8)).coerceAtLeast(minY)
-                        bubbleParams.x = (initialX + dx).coerceIn(minX, maxX)
-                        bubbleParams.y = (initialY + dy).coerceIn(minY, maxY)
-                        runCatching { windowManager.updateViewLayout(container, bubbleParams) }
-                        updateDismissZoneHoverState(
-                            bubbleCenterX = bubbleParams.x + bubbleSize / 2f,
-                            bubbleCenterY = bubbleParams.y + bubbleSize / 2f,
+                        val freeX = (initialX + dx).coerceIn(minX, maxX)
+                        val freeY = (initialY + dy).coerceIn(minY, maxY)
+
+                        val (offsetX, offsetY) = resolveBubbleCenterOffset(circle, bubbleSize)
+                        val freeCenterX = freeX + offsetX
+                        val freeCenterY = freeY + offsetY
+
+                        val magneticTarget = updateDismissZoneHoverState(
+                            bubbleCenterX = freeCenterX,
+                            bubbleCenterY = freeCenterY,
+                            bounds = bounds,
                         )
+
+                        if (magneticTarget != null) {
+                            bubbleParams.x = (magneticTarget.first - offsetX).roundToInt().coerceIn(minX, maxX)
+                            bubbleParams.y = (magneticTarget.second - offsetY).roundToInt().coerceIn(minY, maxY)
+                        } else {
+                            bubbleParams.x = freeX
+                            bubbleParams.y = freeY
+                        }
+                        runCatching { windowManager.updateViewLayout(container, bubbleParams) }
                     }
                     true
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (!dragging) {
-                        onBubbleTapped()
-                    } else {
-                        val shouldDismiss = isOverDismissZone
-                        hideDismissZone()
-                        if (shouldDismiss) {
-                            dismissServiceFromDropZone()
-                        } else {
-                            val bounds = resolveSafeWindowBounds()
-                            val midX = bounds.safeLeft + (bounds.safeWidth - bubbleSize) / 2
-                            val leftSnap = bounds.safeLeft + dp(8)
-                            val rightSnap = (bounds.safeRight - bubbleSize - dp(8)).coerceAtLeast(leftSnap)
-                            bubbleParams.x = if (bubbleParams.x < midX) leftSnap else rightSnap
-                            runCatching { windowManager.updateViewLayout(container, bubbleParams) }
-                            savePosition(bubbleParams.x, bubbleParams.y)
+                    val wasDragging = dragging
+                    val isUp = event.actionMasked == MotionEvent.ACTION_UP
+                    val shouldDismiss = isUp && wasDragging && isOverDismissZone
+                    dragging = false
+                    hideDismissZone()
+
+                    if (shouldDismiss) {
+                        dismissServiceFromDropZone()
+                    } else if (!wasDragging) {
+                        if (isUp) {
+                            onBubbleTapped()
                         }
+                    } else {
+                        val bounds = resolveSafeWindowBounds()
+                        val midX = bounds.safeLeft + (bounds.safeWidth - bubbleSize) / 2
+                        val leftSnap = bounds.safeLeft + dp(8)
+                        val rightSnap = (bounds.safeRight - bubbleSize - dp(8)).coerceAtLeast(leftSnap)
+                        bubbleParams.x = if (bubbleParams.x < midX) leftSnap else rightSnap
+                        runCatching { windowManager.updateViewLayout(container, bubbleParams) }
+                        savePosition(bubbleParams.x, bubbleParams.y)
                     }
                     true
                 }
@@ -522,7 +564,7 @@ class FloatingBubbleService : Service() {
     }
 
     private fun showDismissZone() {
-        if (dismissZoneView != null) return
+        if (isStopping || dismissZoneView != null) return
         val tokens = ThemeTokens.resolve(this)
         val targetSize = dp(DISMISS_SIZE_DP)
 
@@ -534,6 +576,8 @@ class FloatingBubbleService : Service() {
                 setStroke(dp(2), tokens.border)
             }
             elevation = dp(8).toFloat()
+            scaleX = 0.85f
+            scaleY = 0.85f
         }
 
         val icon = ImageView(this).apply {
@@ -547,6 +591,8 @@ class FloatingBubbleService : Service() {
             clipChildren = false
             clipToPadding = false
             setPadding(dp(12), dp(12), dp(12), dp(12))
+            alpha = 0f
+            translationY = dp(24).toFloat()
             addView(circle)
         }
 
@@ -562,46 +608,107 @@ class FloatingBubbleService : Service() {
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = dp(DISMISS_BOTTOM_MARGIN_DP) + bounds.insetBottom
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+            }
         }
 
         dismissZoneView = root
         dismissCircleView = circle
         dismissIconView = icon
         isOverDismissZone = false
-        runCatching { windowManager.addView(root, params) }
+
+        val added = runCatching { windowManager.addView(root, params) }.isSuccess
+        if (!added) {
+            dismissZoneView = null
+            dismissCircleView = null
+            dismissIconView = null
+            return
+        }
+
+        root.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(150L)
+            .setInterpolator(AccelerateDecelerateInterpolator())
+            .start()
+        circle.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(150L)
+            .setInterpolator(AccelerateDecelerateInterpolator())
+            .start()
     }
 
-    private fun updateDismissZoneHoverState(bubbleCenterX: Float, bubbleCenterY: Float) {
-        val bounds = resolveSafeWindowBounds()
-        val targetCenterX = bounds.safeLeft + bounds.safeWidth / 2f
-        val targetCenterY =
+    private fun resolveBubbleCenterOffset(circle: View, bubbleSize: Int): Pair<Float, Float> {
+        if (circle.isAttachedToWindow && circle.width > 0 && circle.height > 0) {
+            val loc = IntArray(2)
+            circle.getLocationOnScreen(loc)
+            val offsetX = loc[0] + circle.width / 2f - bubbleParams.x
+            val offsetY = loc[1] + circle.height / 2f - bubbleParams.y
+            return offsetX to offsetY
+        }
+        val half = bubbleSize / 2f
+        return half to half
+    }
+
+    private fun resolveDismissTargetCenter(bounds: SafeWindowBounds): Pair<Float, Float> {
+        val dismissCircle = dismissCircleView
+        if (dismissCircle != null && dismissCircle.isAttachedToWindow && dismissCircle.width > 0 && dismissCircle.height > 0) {
+            val loc = IntArray(2)
+            dismissCircle.getLocationOnScreen(loc)
+            val pendingTranslationY = dismissZoneView?.translationY ?: 0f
+            val centerX = loc[0] + dismissCircle.width / 2f
+            val centerY = loc[1] + dismissCircle.height / 2f - pendingTranslationY
+            return centerX to centerY
+        }
+        val fallbackX = bounds.safeLeft + bounds.safeWidth / 2f
+        val fallbackY =
             bounds.safeBottom - dp(DISMISS_BOTTOM_MARGIN_DP) - dp(DISMISS_SIZE_DP) / 2f - dp(12)
+        return fallbackX to fallbackY
+    }
+
+    private fun updateDismissZoneHoverState(
+        bubbleCenterX: Float,
+        bubbleCenterY: Float,
+        bounds: SafeWindowBounds,
+    ): Pair<Float, Float>? {
+        val (targetCenterX, targetCenterY) = resolveDismissTargetCenter(bounds)
         val distance = hypot((bubbleCenterX - targetCenterX).toDouble(), (bubbleCenterY - targetCenterY).toDouble())
         val hovered = distance <= dp(76).toDouble()
 
-        if (hovered == isOverDismissZone) return
-        isOverDismissZone = hovered
-
-        val tokens = ThemeTokens.resolve(this)
-        val circle = dismissCircleView ?: return
-        val icon = dismissIconView ?: return
-
-        circle.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
+        if (hovered != isOverDismissZone) {
+            isOverDismissZone = hovered
             if (hovered) {
-                setColor(tokens.danger)
-                setStroke(dp(2), Color.WHITE)
-            } else {
-                setColor(tokens.card)
-                setStroke(dp(2), tokens.border)
+                (bubbleCircleView ?: bubbleContainer)?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+
+            val tokens = ThemeTokens.resolve(this)
+            val circle = dismissCircleView
+            val icon = dismissIconView
+            if (circle != null && icon != null) {
+                circle.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    if (hovered) {
+                        setColor(tokens.danger)
+                        setStroke(dp(2), Color.WHITE)
+                    } else {
+                        setColor(tokens.card)
+                        setStroke(dp(2), tokens.border)
+                    }
+                }
+                icon.imageTintList = ColorStateList.valueOf(if (hovered) Color.WHITE else tokens.textPrimary)
+                val scale = if (hovered) 1.14f else 1f
+                circle.animate().scaleX(scale).scaleY(scale).setDuration(120L).start()
             }
         }
-        icon.imageTintList = ColorStateList.valueOf(if (hovered) Color.WHITE else tokens.textPrimary)
-        val scale = if (hovered) 1.14f else 1f
-        circle.animate().scaleX(scale).scaleY(scale).setDuration(120L).start()
+
+        return if (isOverDismissZone) targetCenterX to targetCenterY else null
     }
 
     private fun hideDismissZone() {
+        dismissCircleView?.animate()?.cancel()
+        dismissZoneView?.animate()?.cancel()
         removeViewSafely(dismissZoneView)
         dismissZoneView = null
         dismissCircleView = null
@@ -610,7 +717,19 @@ class FloatingBubbleService : Service() {
     }
 
     private fun dismissServiceFromDropZone() {
+        isStopping = true
+        stopReadyAnimations()
+        mainHandler.removeCallbacksAndMessages(null)
         AppSettingsStore.updateFloatingBubbleEnabled(applicationContext, false)
+        hideKeyboard(cardView)
+        hideDismissZone()
+        removeViewSafely(bubbleContainer)
+        removeViewSafely(cardView)
+        bubbleContainer = null
+        bubbleCircleView = null
+        readyPillView = null
+        cardView = null
+        isExpanded = false
         stopForegroundCompat()
         stopSelf()
     }
@@ -1210,7 +1329,13 @@ class FloatingBubbleService : Service() {
     }
 
     private fun removeViewSafely(view: View?) {
-        if (view != null && view.isAttachedToWindow) {
+        if (view == null) return
+        view.animate().cancel()
+        view.visibility = View.GONE
+        val removedImmediately = runCatching {
+            windowManager.removeViewImmediate(view)
+        }.isSuccess
+        if (!removedImmediately) {
             runCatching { windowManager.removeView(view) }
         }
     }

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'models/app_settings.dart';
@@ -9,6 +10,7 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final storage = StorageService();
   final initialSettings = await storage.loadSettings();
   runApp(
@@ -99,6 +101,15 @@ class _BaixaAiAppState extends State<BaixaAiApp> {
       themeMode: _toFlutterThemeMode(_themeMode),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
+      builder: (context, child) {
+        final overlayStyle = AppTheme.systemUiOverlayStyleFor(
+          Theme.of(context).brightness,
+        );
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 220),
         switchInCurve: Curves.easeOut,

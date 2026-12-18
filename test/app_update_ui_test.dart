@@ -557,6 +557,45 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'oculta v0.0.0 quando versão instalada é fallback sem canal nativo',
+      (tester) async {
+        final storage = StorageService();
+        final downloader = _FakeDownloaderClient();
+        final updateService = _FakeAppUpdateService(
+          installedVersion: const InstalledAppVersion(
+            versionName: '0.0.0',
+            versionCode: 0,
+          ),
+        );
+        addTearDown(updateService.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: SettingsScreen(
+              initialSettings: const AppSettings(),
+              storageService: storage,
+              downloaderService: downloader,
+              updateService: updateService,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final buttonFinder = find.text('Verificar atualizações');
+        await tester.scrollUntilVisible(
+          buttonFinder,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('BaixaAi'), findsOneWidget);
+        expect(find.textContaining('v0.0.0'), findsNothing);
+      },
+    );
   });
 
   group('HomeScreen — checagem silenciosa de atualização', () {
@@ -615,6 +654,161 @@ void main() {
         expect(updateService.lastForceParam, isFalse);
         expect(find.text('Nova versão disponível'), findsOneWidget);
         expect(find.text('Ignorar esta versão'), findsOneWidget);
+      },
+    );
+  });
+
+  group('HomeScreen — rodapé de versão e checagem manual', () {
+    testWidgets(
+      'exibe versão instalada no rodapé e mostra SnackBar quando já está atualizado',
+      (tester) async {
+        final storage = StorageService();
+        await storage.saveSettings(const AppSettings(hasSeenTutorial: true));
+        final downloader = _FakeDownloaderClient();
+        final updateService = _FakeAppUpdateService(
+          installedVersion: const InstalledAppVersion(
+            versionName: '1.4.1',
+            versionCode: 6,
+          ),
+          checkResult: _sampleUpdateInfo(hasUpdate: false).copyWithVersions(
+            currentVersion: '1.4.1',
+            latestVersion: '1.4.1',
+          ),
+        );
+        addTearDown(updateService.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: HomeScreen(
+              storageService: storage,
+              downloaderService: downloader,
+              updateService: updateService,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final footerFinder = find.byKey(const Key('home_version_footer'));
+        await tester.scrollUntilVisible(
+          footerFinder,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(footerFinder, findsOneWidget);
+        expect(find.text('BaixaAi v1.4.1'), findsOneWidget);
+
+        final callsBeforeTap = updateService.checkForUpdateCalls;
+        await tester.tap(footerFinder);
+        await tester.pumpAndSettle();
+
+        expect(updateService.checkForUpdateCalls, callsBeforeTap + 1);
+        expect(updateService.lastForceParam, isTrue);
+        expect(
+          find.text('Você já está na versão mais recente (v1.4.1).'),
+          findsOneWidget,
+        );
+        expect(find.text('Nova versão disponível'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'toque no rodapé abre AppUpdateSheet sem Ignorar quando há nova versão',
+      (tester) async {
+        final storage = StorageService();
+        await storage.saveSettings(const AppSettings(hasSeenTutorial: true));
+        final downloader = _FakeDownloaderClient();
+        final updateService = _FakeAppUpdateService(
+          installedVersion: const InstalledAppVersion(
+            versionName: '1.3.0',
+            versionCode: 4,
+          ),
+          checkResult: null,
+        );
+        addTearDown(updateService.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: HomeScreen(
+              storageService: storage,
+              downloaderService: downloader,
+              updateService: updateService,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final footerFinder = find.byKey(const Key('home_version_footer'));
+        await tester.scrollUntilVisible(
+          footerFinder,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('BaixaAi v1.3.0'), findsOneWidget);
+
+        updateService.checkResult = _sampleUpdateInfo(hasUpdate: true);
+        await tester.tap(footerFinder);
+        await tester.pumpAndSettle();
+
+        expect(updateService.lastForceParam, isTrue);
+        expect(find.text('Nova versão disponível'), findsOneWidget);
+        expect(find.text('v1.3.0 → v1.4.0'), findsOneWidget);
+        expect(find.text('Ignorar esta versão'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'toque no rodapé exibe SnackBar amigável em erro de rede e oculta fallback v0.0.0',
+      (tester) async {
+        final storage = StorageService();
+        await storage.saveSettings(const AppSettings(hasSeenTutorial: true));
+        final downloader = _FakeDownloaderClient();
+        final updateService = _FakeAppUpdateService(
+          installedVersion: const InstalledAppVersion(
+            versionName: '0.0.0',
+            versionCode: 0,
+          ),
+          checkError: Exception('Sem internet'),
+        );
+        addTearDown(updateService.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: HomeScreen(
+              storageService: storage,
+              downloaderService: downloader,
+              updateService: updateService,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final footerFinder = find.byKey(const Key('home_version_footer'));
+        await tester.scrollUntilVisible(
+          footerFinder,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('BaixaAi'), findsOneWidget);
+        expect(find.textContaining('v0.0.0'), findsNothing);
+
+        await tester.tap(footerFinder);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Não foi possível verificar atualizações agora. Verifique sua conexão.',
+          ),
+          findsOneWidget,
+        );
       },
     );
   });

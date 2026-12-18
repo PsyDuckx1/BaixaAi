@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/app_settings.dart';
+import '../models/app_update_info.dart';
 import '../models/download_item.dart';
 import '../services/app_update_service.dart';
 import '../services/downloader_service.dart';
@@ -70,6 +71,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _showTutorial = false;
   bool _notificationPermissionRequestedThisSession = false;
   bool _updateCheckRequestedThisSession = false;
+  InstalledAppVersion? _installedVersion;
+  bool _isCheckingAppUpdate = false;
   String _searchQuery = '';
   String _selectedHistoryFilter = 'Todos';
   final Set<String> _autoSharedIds = <String>{};
@@ -164,6 +167,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _isLoading = false;
       _showTutorial = shouldShowTutorial;
     });
+    unawaited(_loadInstalledVersion());
     unawaited(_silentlyCleanupAndRefreshOnStart());
     unawaited(_silentlyEnsureYtdlpUpdated());
     if (!shouldShowTutorial) {
@@ -196,6 +200,74 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
     } catch (_) {
       // Falha silenciosa: nunca exibir erro de rede na abertura.
+    }
+  }
+
+  Future<void> _loadInstalledVersion() async {
+    try {
+      final installedVersion = await _updateService.getInstalledVersion();
+      if (!mounted) return;
+      setState(() {
+        _installedVersion = installedVersion;
+      });
+    } catch (_) {
+      // Falha silenciosa: mantém fallback 'BaixaAi'.
+    }
+  }
+
+  String _formatInstalledVersionLabel() {
+    final version = _installedVersion;
+    if (version == null) return 'BaixaAi';
+    final raw = version.versionName.trim();
+    if (raw.isEmpty) return 'BaixaAi';
+    final normalized = normalizeSemver(raw);
+    final display = normalized.isEmpty ? raw : normalized;
+    if (display == '0.0.0' && version.versionCode <= 0) {
+      return 'BaixaAi';
+    }
+    return 'BaixaAi v$display';
+  }
+
+  Future<void> _checkForAppUpdatesFromFooter() async {
+    if (_isCheckingAppUpdate) return;
+    setState(() => _isCheckingAppUpdate = true);
+    try {
+      final updateInfo = await _updateService.checkForUpdate(force: true);
+      final installed = await _updateService.getInstalledVersion();
+      if (!mounted) return;
+      setState(() {
+        _installedVersion = installed;
+        _isCheckingAppUpdate = false;
+      });
+
+      if (updateInfo != null && updateInfo.hasUpdate) {
+        await showAppUpdateSheet(
+          context,
+          updateInfo: updateInfo,
+          updateService: _updateService,
+          allowIgnore: false,
+        );
+      } else {
+        final rawCurrent = updateInfo?.currentVersion ?? installed.versionName;
+        final normalized = normalizeSemver(rawCurrent);
+        final versionText = normalized.isEmpty ? rawCurrent.trim() : normalized;
+        final isFallback =
+            versionText.isEmpty ||
+            (versionText == '0.0.0' && installed.versionCode <= 0);
+        _showMessage(
+          isFallback
+              ? 'Você já está na versão mais recente.'
+              : 'Você já está na versão mais recente (v$versionText).',
+        );
+      }
+    } catch (_) {
+      _showMessage(
+        'Não foi possível verificar atualizações agora. Verifique sua conexão.',
+      );
+    } finally {
+      if (mounted && _isCheckingAppUpdate) {
+        setState(() => _isCheckingAppUpdate = false);
+      }
     }
   }
 
@@ -1339,6 +1411,47 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               : null,
                         ),
                       ),
+                    const SizedBox(height: 24),
+                    Center(
+                      child: InkWell(
+                        key: const Key('home_version_footer'),
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: _isCheckingAppUpdate
+                            ? null
+                            : _checkForAppUpdatesFromFooter,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_isCheckingAppUpdate) ...[
+                                SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 1.8,
+                                    color: tokens.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              Text(
+                                _isCheckingAppUpdate
+                                    ? 'Verificando atualizações...'
+                                    : _formatInstalledVersionLabel(),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: tokens.textSecondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
         ),

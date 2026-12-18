@@ -84,9 +84,9 @@ void main() {
   const navBarPadding = EdgeInsets.only(top: 24, bottom: 48);
 
   testWidgets('HomeScreen soma padding.bottom ao ListView', (tester) async {
-    SharedPreferences.setMockInitialValues({
-      'app_settings_v1': '{"hasSeenTutorial":true,"hasAskedQuickAccess":true}',
-    });
+    SharedPreferences.setMockInitialValues({});
+    final storage = StorageService();
+    await storage.saveSettings(const AppSettings(hasSeenTutorial: true));
     final downloader = _StubDownloaderClient();
     addTearDown(downloader.dispose);
 
@@ -100,7 +100,7 @@ void main() {
           theme: AppTheme.light(),
           home: HomeScreen(
             downloaderService: downloader,
-            storageService: StorageService(),
+            storageService: storage,
           ),
         ),
       ),
@@ -109,6 +109,15 @@ void main() {
 
     final listView = tester.widget<ListView>(find.byType(ListView));
     expect(listView.padding, const EdgeInsets.fromLTRB(16, 8, 16, 24 + 48));
+
+    final footerFinder = find.byKey(const Key('home_version_footer'));
+    await tester.scrollUntilVisible(
+      footerFinder,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(footerFinder, findsOneWidget);
   });
 
   testWidgets('SettingsScreen soma padding.bottom ao ListView', (tester) async {
