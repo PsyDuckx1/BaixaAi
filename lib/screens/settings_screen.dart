@@ -257,12 +257,18 @@ class _SettingsScreenState extends State<SettingsScreen>
           allowIgnore: false,
         );
       } else {
-        final currentVersion = normalizeSemver(
-          updateInfo?.currentVersion ?? installed.versionName,
-        );
+        final rawCurrent = updateInfo?.currentVersion ?? installed.versionName;
+        final currentVersion = normalizeSemver(rawCurrent);
         final versionText =
-            currentVersion.isEmpty ? installed.versionName : currentVersion;
-        _showMessage('Você já está na versão mais recente (v$versionText).');
+            currentVersion.isEmpty ? rawCurrent.trim() : currentVersion;
+        final isFallback =
+            versionText.isEmpty ||
+            (versionText == '0.0.0' && installed.versionCode <= 0);
+        _showMessage(
+          isFallback
+              ? 'Você já está na versão mais recente.'
+              : 'Você já está na versão mais recente (v$versionText).',
+        );
       }
     } catch (_) {
       _showMessage(
@@ -276,12 +282,16 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   String _formatInstalledVersionLabel() {
-    final raw = _installedVersion?.versionName;
-    if (raw == null || raw.trim().isEmpty) {
+    final version = _installedVersion;
+    if (version == null) return 'BaixaAi';
+    final raw = version.versionName.trim();
+    if (raw.isEmpty) return 'BaixaAi';
+    final normalized = normalizeSemver(raw);
+    final display = normalized.isEmpty ? raw : normalized;
+    if (display == '0.0.0' && version.versionCode <= 0) {
       return 'BaixaAi';
     }
-    final normalized = normalizeSemver(raw);
-    return 'BaixaAi v${normalized.isEmpty ? raw.trim() : normalized}';
+    return 'BaixaAi v$display';
   }
 
   void _showMessage(String message) {
