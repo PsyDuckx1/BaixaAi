@@ -1,6 +1,7 @@
 package com.socialdownloader.app
 
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -10,6 +11,8 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import io.flutter.plugin.common.EventChannel
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,6 +53,10 @@ object YtdlpEngine {
     private const val KEY_LAST_UPDATE_ATTEMPT_MS = "last_ytdlp_update_attempt_ms"
     private const val UPDATE_SUCCESS_INTERVAL_MS = 24L * 60L * 60L * 1000L
     private const val UPDATE_RETRY_INTERVAL_MS = 60L * 60L * 1000L
+    private const val RECOVERY_UPDATE_COOLDOWN_MS = 10L * 60L * 1000L
+    private const val REDIRECT_TIMEOUT_MS = 8_000
+    private const val MOBILE_BROWSER_USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     @Volatile
     private var initialized = false
@@ -109,10 +116,18 @@ object YtdlpEngine {
                 val now = System.currentTimeMillis()
                 prefs.edit().putLong(KEY_LAST_UPDATE_ATTEMPT_MS, now).apply()
 
-                val status = YoutubeDL.getInstance().updateYoutubeDL(
-                    appContext,
-                    YoutubeDL.UpdateChannel.STABLE,
-                )
+                val status = runCatching {
+                    YoutubeDL.getInstance().updateYoutubeDL(
+                        appContext,
+                        YoutubeDL.UpdateChannel.NIGHTLY,
+                    )
+                }.getOrElse { nightlyError ->
+                    Log.w(TAG, "Canal NIGHTLY falhou; tentando STABLE.", nightlyError)
+                    YoutubeDL.getInstance().updateYoutubeDL(
+                        appContext,
+                        YoutubeDL.UpdateChannel.STABLE,
+                    )
+                }
                 prefs.edit().putLong(KEY_LAST_UPDATE_SUCCESS_MS, System.currentTimeMillis()).apply()
                 return status?.name ?: "ALREADY_UP_TO_DATE"
             } finally {
@@ -158,7 +173,8 @@ object YtdlpEngine {
     ): VideoInfoResult {
         ensureInitialized(context)
 
-        val request = YoutubeDLRequest(url).apply {
+        val effectiveUrl = resolveEffectiveUrl(url)
+        val request = YoutubeDLRequest(effectiveUrl).apply {
             addOption("--no-playlist")
             addOption("--socket-timeout", "20")
         }
@@ -292,36 +308,52 @@ object YtdlpEngine {
         val isAudio = format.equals("audio", ignoreCase = true) ||
             format.equals("mp3", ignoreCase = true)
         val startedCreationTimeUtc = formatFfmpegUtc(System.currentTimeMillis())
+        val effectiveUrl = resolveEffectiveUrl(url)
 
-        val request = YoutubeDLRequest(url).apply {
-            addOption("--no-playlist")
-            addOption("--no-mtime")
-            addOption("--restrict-filenames")
-            addOption("--socket-timeout", "25")
-            addOption("--retries", "3")
-            addOption("-o", "${workDir.absolutePath}/%(title).80s [%(id)s].%(ext)s")
+        val request = buildDownloadRequest(
+            targetUrl = effectiveUrl,
+            workDir = workDir,
+            isAudio = isAudio,
+            maxHeight = maxHeight,
+            startedCreationTimeUtc = startedCreationTimeUtc,
+            useMobileUserAgent = false,
+        )
 
-            if (isAudio) {
-                addOption("-x")
-                addOption("--audio-format", "mp3")
-                addOption("--audio-quality", "0")
-            } else {
-                if (maxHeight != null && maxHeight > 0) {
-                    addOption("-S", "res:$maxHeight,ext:mp4:m4a")
-                    addOption("-f", "bv*+ba/b")
-                } else {
-                    addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
-                }
-                addOption("--merge-output-format", "mp4")
-                addOption(
-                    "--postprocessor-args",
-                    "Merger+ffmpeg_o:-metadata creation_time=$startedCreationTimeUtc",
-                )
+        try {
+            YoutubeDL.getInstance().execute(request, id) { progress, etaInSeconds, line ->
+                onProgress(progress, etaInSeconds, line)
             }
-        }
+        } catch (firstError: Throwable) {
+            if (!shouldRetryWithExtractorRecovery(firstError)) {
+                throw firstError
+            }
 
-        YoutubeDL.getInstance().execute(request, id) { progress, etaInSeconds, line ->
-            onProgress(progress, etaInSeconds, line)
+            Log.w(
+                TAG,
+                "Falha de extrator/link ($effectiveUrl); tentando recuperação automática.",
+                firstError,
+            )
+
+            forceUpdateForRecovery(context)
+            workDir.listFiles()?.forEach { it.deleteRecursively() }
+
+            val fallbackUrl = buildRecoveryFallbackUrl(
+                originalUrl = url,
+                effectiveUrl = effectiveUrl,
+            )
+            val isTikTok = isTikTokUrl(fallbackUrl) || isTikTokUrl(effectiveUrl)
+            val retryRequest = buildDownloadRequest(
+                targetUrl = fallbackUrl,
+                workDir = workDir,
+                isAudio = isAudio,
+                maxHeight = maxHeight,
+                startedCreationTimeUtc = startedCreationTimeUtc,
+                useMobileUserAgent = isTikTok,
+            )
+
+            YoutubeDL.getInstance().execute(retryRequest, id) { progress, etaInSeconds, line ->
+                onProgress(progress, etaInSeconds, line)
+            }
         }
 
         val outputFile = workDir.listFiles()
@@ -351,6 +383,154 @@ object YtdlpEngine {
 
     fun cancel(id: String) {
         YoutubeDL.getInstance().destroyProcessById(id)
+    }
+
+    private fun buildDownloadRequest(
+        targetUrl: String,
+        workDir: File,
+        isAudio: Boolean,
+        maxHeight: Int?,
+        startedCreationTimeUtc: String,
+        useMobileUserAgent: Boolean,
+    ): YoutubeDLRequest {
+        return YoutubeDLRequest(targetUrl).apply {
+            addOption("--no-playlist")
+            addOption("--no-mtime")
+            addOption("--restrict-filenames")
+            addOption("--socket-timeout", "25")
+            addOption("--retries", "3")
+            if (useMobileUserAgent) {
+                addOption("--user-agent", MOBILE_BROWSER_USER_AGENT)
+            }
+            addOption("-o", "${workDir.absolutePath}/%(title).80s [%(id)s].%(ext)s")
+
+            if (isAudio) {
+                addOption("-x")
+                addOption("--audio-format", "mp3")
+                addOption("--audio-quality", "0")
+            } else {
+                if (maxHeight != null && maxHeight > 0) {
+                    addOption("-S", "res:$maxHeight,ext:mp4:m4a")
+                    addOption("-f", "bv*+ba/b")
+                } else {
+                    addOption("-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+                }
+                addOption("--merge-output-format", "mp4")
+                addOption(
+                    "--postprocessor-args",
+                    "Merger+ffmpeg_o:-metadata creation_time=$startedCreationTimeUtc",
+                )
+            }
+        }
+    }
+
+    private fun forceUpdateForRecovery(context: Context) {
+        if (updateInProgress.get()) return
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val lastAttempt = prefs.getLong(KEY_LAST_UPDATE_ATTEMPT_MS, 0L)
+        if (lastAttempt > 0L && now - lastAttempt < RECOVERY_UPDATE_COOLDOWN_MS) {
+            return
+        }
+        runCatching {
+            update(appContext)
+        }.onFailure { error ->
+            Log.w(TAG, "Atualização de recuperação do yt-dlp falhou.", error)
+        }
+    }
+
+    private fun shouldRetryWithExtractorRecovery(error: Throwable): Boolean {
+        val text = (error.localizedMessage ?: error.message ?: "").lowercase(Locale.US)
+        if (text.isEmpty()) return false
+        return text.contains("unsupported url") ||
+            text.contains("unable to extract") ||
+            text.contains("no video formats found") ||
+            text.contains("no formats found") ||
+            text.contains("extractorerror") ||
+            text.contains("http error 403")
+    }
+
+    private fun isTikTokUrl(url: String): Boolean {
+        val host = runCatching { Uri.parse(url).host?.lowercase(Locale.US) }.getOrNull().orEmpty()
+        return host == "tiktok.com" || host.endsWith(".tiktok.com")
+    }
+
+    private fun isTikTokShortUrl(url: String): Boolean {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase(Locale.US).orEmpty()
+        val path = uri.path?.lowercase(Locale.US).orEmpty()
+        return host == "vm.tiktok.com" ||
+            host == "vt.tiktok.com" ||
+            host == "lite.tiktok.com" ||
+            ((host == "tiktok.com" || host == "www.tiktok.com" || host == "m.tiktok.com") &&
+                path.startsWith("/t/"))
+    }
+
+    private fun resolveEffectiveUrl(rawUrl: String): String {
+        val sanitized = UrlSanitizer.sanitize(rawUrl) ?: rawUrl
+        if (!isTikTokShortUrl(sanitized)) {
+            return sanitized
+        }
+
+        return runCatching {
+            var currentUrl = sanitized
+            var redirects = 0
+            while (redirects < 5) {
+                val connection = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    connectTimeout = REDIRECT_TIMEOUT_MS
+                    readTimeout = REDIRECT_TIMEOUT_MS
+                    setRequestProperty("User-Agent", MOBILE_BROWSER_USER_AGENT)
+                    setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+                    setRequestProperty("Range", "bytes=0-0")
+                }
+                try {
+                    val code = connection.responseCode
+                    if (code in 300..399) {
+                        val location = connection.getHeaderField("Location")?.trim()
+                        if (location.isNullOrEmpty()) break
+                        val resolved = URL(URL(currentUrl), location).toString()
+                        currentUrl = resolved
+                        redirects++
+                    } else {
+                        break
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }
+
+            val resolvedUri = Uri.parse(currentUrl)
+            val resolvedHost = resolvedUri.host?.lowercase(Locale.US).orEmpty()
+            val resolvedPath = resolvedUri.path?.lowercase(Locale.US).orEmpty()
+            val isValidTikTokTarget =
+                (resolvedHost == "tiktok.com" || resolvedHost.endsWith(".tiktok.com")) &&
+                    !resolvedPath.startsWith("/login") &&
+                    (resolvedPath.contains("/video/") ||
+                        resolvedPath.contains("/photo/") ||
+                        resolvedPath.contains("/@"))
+
+            if (isValidTikTokTarget) {
+                UrlSanitizer.sanitize(currentUrl) ?: currentUrl
+            } else {
+                sanitized
+            }
+        }.getOrElse { error ->
+            Log.w(TAG, "Não foi possível expandir link curto do TikTok; usando URL original.", error)
+            sanitized
+        }
+    }
+
+    private fun buildRecoveryFallbackUrl(
+        originalUrl: String,
+        effectiveUrl: String,
+    ): String {
+        if (isTikTokUrl(effectiveUrl) && effectiveUrl.contains("/photo/", ignoreCase = true)) {
+            return effectiveUrl.replaceFirst("/photo/", "/video/", ignoreCase = true)
+        }
+        return effectiveUrl
     }
 
     private fun formatFfmpegUtc(millis: Long): String {

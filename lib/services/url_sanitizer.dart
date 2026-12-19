@@ -16,6 +16,11 @@ class UrlSanitizer {
     caseSensitive: false,
   );
 
+  static final RegExp _bareSocialUrlRegex = RegExp(
+    r'(?:^|[\s(])((?:[a-z0-9-]+\.)?(?:tiktok\.com|instagram\.com|instagr\.am|x\.com|twitter\.com|youtu\.be|youtube\.com|reddit\.com|redd\.it)\/[^\s<>"{}|\\^`\[\]]+)',
+    caseSensitive: false,
+  );
+
   static const Set<String> _trackingParams = {
     's',
     't',
@@ -44,6 +49,18 @@ class UrlSanitizer {
     'hvrq',
     'ig_rid',
     'ig_mid',
+    'tt_from',
+    'u_code',
+    'preview_pb',
+    'sharer_language',
+    'share_item_id',
+    'share_app_id',
+    'social_sharing',
+    'checksum',
+    'sec_uid',
+    'sec_user_id',
+    'user_id',
+    'timestamp',
   };
 
   static const Set<String> _trailingPunctuation = {
@@ -104,6 +121,14 @@ class UrlSanitizer {
 
     final match = _urlRegex.firstMatch(trimmed);
     String? candidate = match?.group(0);
+
+    if (candidate == null) {
+      final bareMatch = _bareSocialUrlRegex.firstMatch(trimmed);
+      final bareHostPath = bareMatch?.group(1);
+      if (bareHostPath != null && bareHostPath.isNotEmpty) {
+        candidate = 'https://$bareHostPath';
+      }
+    }
 
     if (candidate == null && !trimmed.contains(RegExp(r'\s')) && trimmed.contains('.')) {
       candidate = 'https://$trimmed';

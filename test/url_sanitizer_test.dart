@@ -47,6 +47,22 @@ void main() {
       expect(shortResult?.url, 'https://vm.tiktok.com/ZMj12345/');
     });
 
+    test('limpa parâmetros extras do TikTok e extrai link sem https em texto misto', () {
+      const withParams =
+          'https://www.tiktok.com/@creator/video/7123456789?tt_from=copy&u_code=abc&share_item_id=7123456789&checksum=xyz&sec_uid=123';
+      final parsedParams = UrlSanitizer.parse(withParams);
+      expect(parsedParams?.platform, 'TikTok');
+      expect(
+        parsedParams?.url,
+        'https://www.tiktok.com/@creator/video/7123456789',
+      );
+
+      const bareMixed = 'Olha esse vídeo no TikTok! vm.tiktok.com/ZMj99999/';
+      final parsedBare = UrlSanitizer.parse(bareMixed);
+      expect(parsedBare?.platform, 'TikTok');
+      expect(parsedBare?.url, 'https://vm.tiktok.com/ZMj99999/');
+    });
+
     test('preserva v= no YouTube e remove si= e utm_*', () {
       const raw =
           'https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abcXYZ123&utm_source=share&feature=shared';

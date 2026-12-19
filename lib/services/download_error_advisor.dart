@@ -128,6 +128,17 @@ abstract final class DownloadErrorAdvisor {
     return uri!.path.contains('/stories/');
   }
 
+  /// Indica se a [url] aponta para um carrossel de fotos do TikTok (`/photo/`).
+  static bool isTikTokPhotoUrl(String? url) {
+    final normalized = url?.trim().toLowerCase() ?? '';
+    if (normalized.isEmpty) return false;
+    final uri = Uri.tryParse(normalized);
+    final host = uri?.host ?? '';
+    final isTikTokHost = host == 'tiktok.com' || host.endsWith('.tiktok.com');
+    if (!isTikTokHost) return false;
+    return uri!.path.contains('/photo/');
+  }
+
   /// Retorna um [DownloadErrorAdvice] quando a mensagem corresponde a um erro
   /// conhecido, ou `null` quando não há orientação específica aplicável.
   static DownloadErrorAdvice? analyze(
@@ -139,6 +150,7 @@ abstract final class DownloadErrorAdvisor {
     if (normalized.isEmpty) return null;
 
     final isStoryUrl = isInstagramStoryUrl(url);
+    final isTikTokPhoto = isTikTokPhotoUrl(url);
 
     for (final rule in _rules) {
       final matched = rule.patterns.any(normalized.contains);
@@ -153,6 +165,17 @@ abstract final class DownloadErrorAdvisor {
           suggestion:
               'Stories e conteúdos de páginas privadas ou restritas não podem ser baixados sem login por limitação do próprio Instagram.',
           suggestEngineUpdate: false,
+        );
+      }
+
+      if (isTikTokPhoto &&
+          rule.category == DownloadErrorCategory.unsupportedOrExtractor) {
+        return const DownloadErrorAdvice(
+          category: DownloadErrorCategory.unsupportedOrExtractor,
+          title: 'Post em modo foto (carrossel) do TikTok',
+          suggestion:
+              'Este link é um carrossel de imagens do TikTok, e não um vídeo. Tente baixar no modo "Só Áudio" ou atualize o motor yt-dlp abaixo.',
+          suggestEngineUpdate: true,
         );
       }
 

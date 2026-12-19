@@ -13,6 +13,11 @@ object UrlSanitizer {
         RegexOption.IGNORE_CASE,
     )
 
+    private val bareSocialUrlRegex = Regex(
+        """(?:^|[\s(])((?:[a-z0-9-]+\.)?(?:tiktok\.com|instagram\.com|instagr\.am|x\.com|twitter\.com|youtu\.be|youtube\.com|reddit\.com|redd\.it)/[^\s<>"{}|\\^`\[\]]+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val trackingParams = setOf(
         "s",
         "t",
@@ -41,6 +46,18 @@ object UrlSanitizer {
         "hvrq",
         "ig_rid",
         "ig_mid",
+        "tt_from",
+        "u_code",
+        "preview_pb",
+        "sharer_language",
+        "share_item_id",
+        "share_app_id",
+        "social_sharing",
+        "checksum",
+        "sec_uid",
+        "sec_user_id",
+        "user_id",
+        "timestamp",
     )
 
     private val trailingPunctuation = setOf(
@@ -52,6 +69,12 @@ object UrlSanitizer {
         if (trimmed.isEmpty()) return null
 
         var candidate = urlRegex.find(trimmed)?.value
+        if (candidate == null) {
+            val bareHostPath = bareSocialUrlRegex.find(trimmed)?.groupValues?.getOrNull(1)
+            if (!bareHostPath.isNullOrEmpty()) {
+                candidate = "https://$bareHostPath"
+            }
+        }
         if (candidate == null && !trimmed.contains(Regex("\\s")) && trimmed.contains('.')) {
             candidate = "https://$trimmed"
         }

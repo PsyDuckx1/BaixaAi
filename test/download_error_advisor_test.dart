@@ -193,5 +193,26 @@ void main() {
         expect(find.text('Tentar novamente'), findsOneWidget);
       },
     );
+
+    test('identifica carrossel /photo/ do TikTok quando yt-dlp retorna Unsupported URL', () {
+      const photoUrl = 'https://www.tiktok.com/@creator/photo/7340262295148301600';
+      expect(DownloadErrorAdvisor.isTikTokPhotoUrl(photoUrl), isTrue);
+      expect(
+        DownloadErrorAdvisor.isTikTokPhotoUrl(
+          'https://www.tiktok.com/@creator/video/7340262295148301600',
+        ),
+        isFalse,
+      );
+
+      final advice = DownloadErrorAdvisor.analyze(
+        'Unsupported URL: $photoUrl',
+        platform: 'TikTok',
+        url: photoUrl,
+      );
+      expect(advice, isNotNull);
+      expect(advice!.category, DownloadErrorCategory.unsupportedOrExtractor);
+      expect(advice.title, contains('foto'));
+      expect(advice.suggestEngineUpdate, isTrue);
+    });
   });
 }
