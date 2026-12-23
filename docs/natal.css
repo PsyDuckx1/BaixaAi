@@ -113,12 +113,8 @@ html[data-season="natal"] {
   --natal-gold-border: rgba(202, 138, 4, 0.42);
   --natal-red: #B91C1C;
   --natal-glow: rgba(234, 179, 8, 0.24);
-  --natal-spotlight: radial-gradient(
-    380px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(234, 179, 8, 0.16),
-    rgba(13, 148, 136, 0.08) 45%,
-    transparent 70%
-  );
+  --natal-spot-1: rgba(234, 179, 8, 0.18);
+  --natal-spot-2: rgba(13, 148, 136, 0.09);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -128,12 +124,8 @@ html[data-season="natal"] {
     --natal-gold-bg: rgba(245, 197, 66, 0.13);
     --natal-gold-border: rgba(245, 197, 66, 0.38);
     --natal-glow: rgba(245, 197, 66, 0.26);
-    --natal-spotlight: radial-gradient(
-      380px circle at var(--mx, 50%) var(--my, 50%),
-      rgba(245, 197, 66, 0.18),
-      rgba(46, 230, 214, 0.09) 45%,
-      transparent 70%
-    );
+    --natal-spot-1: rgba(245, 197, 66, 0.20);
+    --natal-spot-2: rgba(46, 230, 214, 0.10);
   }
 }
 
@@ -143,12 +135,8 @@ html[data-season="natal"]:has(> head > meta[name="color-scheme"][content="dark"]
   --natal-gold-bg: rgba(245, 197, 66, 0.13);
   --natal-gold-border: rgba(245, 197, 66, 0.38);
   --natal-glow: rgba(245, 197, 66, 0.26);
-  --natal-spotlight: radial-gradient(
-    380px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(245, 197, 66, 0.18),
-    rgba(46, 230, 214, 0.09) 45%,
-    transparent 70%
-  );
+  --natal-spot-1: rgba(245, 197, 66, 0.20);
+  --natal-spot-2: rgba(46, 230, 214, 0.10);
 }
 
 html[data-season="natal"]:has(> head > meta[name="color-scheme"][content="light"]) {
@@ -157,12 +145,8 @@ html[data-season="natal"]:has(> head > meta[name="color-scheme"][content="light"
   --natal-gold-bg: rgba(234, 179, 8, 0.13);
   --natal-gold-border: rgba(202, 138, 4, 0.42);
   --natal-glow: rgba(234, 179, 8, 0.24);
-  --natal-spotlight: radial-gradient(
-    380px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(234, 179, 8, 0.16),
-    rgba(13, 148, 136, 0.08) 45%,
-    transparent 70%
-  );
+  --natal-spot-1: rgba(234, 179, 8, 0.18);
+  --natal-spot-2: rgba(13, 148, 136, 0.09);
 }
 
 /* ==========================================================================
@@ -414,7 +398,7 @@ html[data-season="natal"] .compare-badge {
   border: 1px solid var(--natal-gold-border);
 }
 
-/* 5. Spotlight dos cards com halo dourado/turquesa */
+/* 5. Spotlight dos cards com halo dourado/turquesa (resolução direta de --mx/--my no card) */
 html[data-season="natal"] .mosaic-card::before,
 html[data-season="natal"] .showcase-card::before,
 html[data-season="natal"] .step-card::before,
@@ -423,7 +407,12 @@ html[data-season="natal"] .download-box::before,
 html[data-season="natal"] .qr-download-card::before,
 html[data-season="natal"] .install-steps-card::before,
 html[data-season="natal"] .accordion details::before {
-  background: var(--natal-spotlight);
+  background: radial-gradient(
+    380px circle at var(--mx, 50%) var(--my, 50%),
+    var(--natal-spot-1),
+    var(--natal-spot-2) 45%,
+    transparent 70%
+  );
 }
 
 /* 6. Faixa marquee de plataformas com separador simples de floco de neve */
