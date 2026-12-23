@@ -62,7 +62,7 @@ class _SingleStrokeBPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / _viewBoxSize, size.height / _viewBoxSize);
-    canvas.translate(0, 2);
+    canvas.translate(0, 4);
 
     final strokePaint = Paint()
       ..style = PaintingStyle.stroke
@@ -115,10 +115,10 @@ class _SingleStrokeBPainter extends CustomPainter {
 
   void _paintSantaHat(Canvas canvas) {
     canvas.save();
-    canvas.translate(17.5, -2.5);
+    canvas.translate(9, -15.2);
     canvas.translate(16, 25);
-    canvas.rotate(12 * 3.141592653589793 / 180.0);
-    canvas.scale(0.56, 0.56);
+    canvas.rotate(14 * 3.141592653589793 / 180.0);
+    canvas.scale(0.58, 0.58);
     canvas.translate(-16, -25);
 
     final conePath = Path()
