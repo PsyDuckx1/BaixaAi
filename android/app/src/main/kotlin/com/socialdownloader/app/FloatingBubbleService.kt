@@ -1388,7 +1388,7 @@ class FloatingBubbleService : Service() {
             iconView = ImageView(context).apply {
                 setImageResource(tokens.logoMarkDrawableRes)
                 imageTintList = null
-                layoutParams = LayoutParams(dp(28), dp(28), Gravity.CENTER)
+                layoutParams = LayoutParams(dp(34), dp(34), Gravity.CENTER)
             }
             addView(iconView)
         }
@@ -1411,7 +1411,7 @@ class FloatingBubbleService : Service() {
             } else {
                 iconView.setImageResource(tokens.logoMarkDrawableRes)
                 iconView.imageTintList = null
-                iconView.layoutParams = LayoutParams(dp(28), dp(28), Gravity.CENTER)
+                iconView.layoutParams = LayoutParams(dp(34), dp(34), Gravity.CENTER)
             }
 
             if (readyToShare) {

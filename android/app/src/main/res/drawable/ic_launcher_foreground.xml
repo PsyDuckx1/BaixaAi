@@ -5,36 +5,73 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M52.5,70.5 H60 C65.7,70.5 69.75,66.75 69.75,61.5 C69.75,56.25 65.7,52.5 60,52.5 H48.75 H58.5 C63.75,52.5 67.5,48.9 67.5,44.25 C67.5,39.6 63.75,36 58.5,36 H42 V70.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="6">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:endX="39"
-                android:endY="72"
-                android:startX="69"
-                android:startY="36"
-                android:type="linear">
-                <item
-                    android:color="#FF7C5CFF"
-                    android:offset="0.0" />
-                <item
-                    android:color="#FF5B3BE8"
-                    android:offset="0.7" />
-                <item
-                    android:color="#FF0D9488"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M35.25,63.75 L42,70.5 L48.75,63.75"
-        android:strokeColor="#FF0D9488"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="6" />
+    <!-- Mesmo bloco 48x48 (B + gorro) centralizado na safe zone do ícone adaptativo -->
+    <group
+        android:scaleX="1.26"
+        android:scaleY="1.26"
+        android:translateX="24"
+        android:translateY="25">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M23,35 H28 C31.8,35 34.5,32.5 34.5,29 C34.5,25.5 31.8,23 28,23 H20.5 H27 C30.5,23 33,20.6 33,17.5 C33,14.4 30.5,12 27,12 H16 V35"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:endX="14"
+                    android:endY="36"
+                    android:startX="34"
+                    android:startY="12"
+                    android:type="linear">
+                    <item
+                        android:color="#FF7C5CFF"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#FF5B3BE8"
+                        android:offset="0.7" />
+                    <item
+                        android:color="#FF0D9488"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M11.5,30.5 L16,35 L20.5,30.5"
+            android:strokeColor="#FF0D9488"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4" />
+        <!-- Gorrinho de Natal ancorado no topo direito do B -->
+        <group
+            android:pivotX="16"
+            android:pivotY="25"
+            android:rotation="12"
+            android:scaleX="0.56"
+            android:scaleY="0.56"
+            android:translateX="17.5"
+            android:translateY="-2.5">
+            <path
+                android:fillColor="#FFDC2626"
+                android:pathData="M5,24 C6.5,14 13,5.5 23,5.5 C27,5.5 31.5,8.5 35.5,15 L37.5,19.5 L31.2,18.2 C29.2,14 26,11.6 22,12.2 C24.5,15 26.2,19 26.8,24 Z" />
+            <path
+                android:fillColor="#FFB91C1C"
+                android:pathData="M22,12.2 C26,11.6 29.2,14 31.2,18.2 L37.5,19.5 L35.5,15 C32.8,10.5 29.5,7.8 25.5,6.4 C27.2,8.8 26.8,11 22,12.2 Z" />
+            <path
+                android:fillAlpha="0.28"
+                android:fillColor="#FF991B1B"
+                android:pathData="M5,24 H26.8 V22.4 H5.2 Z" />
+            <path
+                android:fillColor="#FFF8FAFC"
+                android:pathData="M4.8,22.8 C10,21.8 21.8,21.8 27.2,22.8 C29.2,23.2 29.5,27.2 27.2,27.8 C21.8,28.8 10,28.8 4.8,27.8 C2.6,27.2 2.8,23.2 4.8,22.8 Z"
+                android:strokeColor="#FFCBD5E1"
+                android:strokeWidth="0.8" />
+            <path
+                android:fillColor="#FFF8FAFC"
+                android:pathData="M38,16.7 A4.1,4.1 0 1,1 37.99,16.7 Z"
+                android:strokeColor="#FFCBD5E1"
+                android:strokeWidth="0.8" />
+        </group>
+    </group>
 </vector>
