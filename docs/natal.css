@@ -1,0 +1,476 @@
+/* ==========================================================================
+   BaixaAí — Edição de Natal (2026)
+   Camada sazonal isolada em html[data-season="natal"].
+   Remover data-season="natal" do <html> restaura o visual original.
+   ========================================================================== */
+
+/* Base estrutural neutra (zero impacto quando fora de temporada) */
+.brand-mark-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 1.25rem;
+}
+
+.hero-badges .hero-badge {
+  margin-bottom: 0;
+}
+
+.update-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.natal-hat,
+.natal-hero-badge,
+.natal-update-badge,
+.natal-pill-lights,
+.natal-qr-tag,
+.natal-gift-ribbon,
+.natal-snow-canvas {
+  display: none;
+}
+
+/* Botão discreto de ligar/desligar efeitos de Natal (visível só na temporada) */
+.natal-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.78rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 0.82rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.natal-toggle[hidden] {
+  display: none;
+}
+
+.natal-toggle:hover {
+  background: var(--elevated);
+  color: var(--text-primary);
+}
+
+.natal-toggle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.natal-toggle-slash {
+  opacity: 0.85;
+}
+
+.natal-toggle[aria-pressed="true"] {
+  border-color: var(--natal-gold-border, rgba(202, 138, 4, 0.42));
+  background: var(--natal-gold-bg, rgba(234, 179, 8, 0.12));
+  color: var(--natal-gold-text, #855800);
+}
+
+.natal-toggle[aria-pressed="true"] .natal-toggle-slash {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .natal-toggle {
+    padding: 0.45rem 0.56rem;
+  }
+
+  .natal-toggle-label {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Tokens Sazonais (escopo estrito em html[data-season="natal"])
+   ========================================================================== */
+
+html[data-season="natal"] {
+  --natal-gold: #EAB308;
+  --natal-gold-soft: #F5C542;
+  --natal-gold-text: #855800;
+  --natal-gold-bg: rgba(234, 179, 8, 0.13);
+  --natal-gold-border: rgba(202, 138, 4, 0.42);
+  --natal-red: #B91C1C;
+  --natal-glow: rgba(234, 179, 8, 0.24);
+  --natal-spotlight: radial-gradient(
+    380px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(234, 179, 8, 0.16),
+    rgba(13, 148, 136, 0.08) 45%,
+    transparent 70%
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-season="natal"]:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    --natal-gold: #F5C542;
+    --natal-gold-text: #F5C542;
+    --natal-gold-bg: rgba(245, 197, 66, 0.13);
+    --natal-gold-border: rgba(245, 197, 66, 0.38);
+    --natal-glow: rgba(245, 197, 66, 0.26);
+    --natal-spotlight: radial-gradient(
+      380px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(245, 197, 66, 0.18),
+      rgba(46, 230, 214, 0.09) 45%,
+      transparent 70%
+    );
+  }
+}
+
+html[data-season="natal"]:has(> head > meta[name="color-scheme"][content="dark"]) {
+  --natal-gold: #F5C542;
+  --natal-gold-text: #F5C542;
+  --natal-gold-bg: rgba(245, 197, 66, 0.13);
+  --natal-gold-border: rgba(245, 197, 66, 0.38);
+  --natal-glow: rgba(245, 197, 66, 0.26);
+  --natal-spotlight: radial-gradient(
+    380px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(245, 197, 66, 0.18),
+    rgba(46, 230, 214, 0.09) 45%,
+    transparent 70%
+  );
+}
+
+html[data-season="natal"]:has(> head > meta[name="color-scheme"][content="light"]) {
+  --natal-gold: #EAB308;
+  --natal-gold-text: #855800;
+  --natal-gold-bg: rgba(234, 179, 8, 0.13);
+  --natal-gold-border: rgba(202, 138, 4, 0.42);
+  --natal-glow: rgba(234, 179, 8, 0.24);
+  --natal-spotlight: radial-gradient(
+    380px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(234, 179, 8, 0.16),
+    rgba(13, 148, 136, 0.08) 45%,
+    transparent 70%
+  );
+}
+
+/* ==========================================================================
+   Pacote 1 — Neve no Hero, Destaques Dourados e Luzinhas na Barrinha
+   ========================================================================== */
+
+html[data-season="natal"] .natal-snow-canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+html[data-season="natal"] .hero-glow {
+  background:
+    radial-gradient(circle at 24% 36%, rgba(124, 92, 255, 0.24), transparent 56%),
+    radial-gradient(circle at 78% 42%, rgba(13, 148, 136, 0.19), transparent 52%),
+    radial-gradient(circle at 52% 18%, var(--natal-glow), transparent 46%);
+}
+
+/* Borda/brilho dourado discreto nos destaques principais */
+html[data-season="natal"] .hero-badge {
+  border-color: var(--natal-gold-border);
+  box-shadow: 0 8px 22px -14px var(--natal-glow);
+}
+
+html[data-season="natal"] .btn-primary {
+  box-shadow:
+    0 10px 24px -10px rgba(124, 92, 255, 0.52),
+    0 0 0 1px var(--natal-gold-border),
+    0 8px 20px -12px var(--natal-glow);
+}
+
+html[data-season="natal"] .btn-primary:hover {
+  box-shadow:
+    0 14px 28px -10px rgba(124, 92, 255, 0.62),
+    0 0 0 1.5px var(--natal-gold),
+    0 12px 24px -12px var(--natal-glow);
+}
+
+/* Fio minimalista de luzinhas na parte inferior da barrinha flutuante */
+html[data-season="natal"] .floating-pill {
+  overflow: visible;
+  border-color: color-mix(in oklab, var(--border) 62%, var(--natal-gold));
+}
+
+html[data-season="natal"] .natal-pill-lights {
+  display: flex;
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: calc(100% - 1px);
+  height: 11px;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 2;
+}
+
+html[data-season="natal"] .natal-pill-lights::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 2px;
+  height: 1px;
+  background: color-mix(in oklab, var(--border) 55%, var(--natal-gold));
+  opacity: 0.72;
+}
+
+html[data-season="natal"] .natal-bulb {
+  position: relative;
+  width: 5px;
+  height: 7px;
+  margin-top: 2px;
+  border-radius: 2px 2px 999px 999px;
+  background: var(--bulb-color);
+  box-shadow: 0 2px 7px 0 var(--bulb-color);
+  opacity: 0.88;
+}
+
+html[data-season="natal"] .natal-bulb.is-purple { --bulb-color: var(--accent); }
+html[data-season="natal"] .natal-bulb.is-teal { --bulb-color: var(--accent-secondary); }
+html[data-season="natal"] .natal-bulb.is-gold { --bulb-color: var(--natal-gold); }
+html[data-season="natal"] .natal-bulb.is-red { --bulb-color: var(--natal-red); }
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-season="natal"] .natal-bulb {
+    animation: natalTwinkle 4.2s ease-in-out infinite;
+  }
+
+  html[data-season="natal"] .natal-bulb:nth-child(2n) {
+    animation-delay: -1.4s;
+    animation-duration: 4.8s;
+  }
+
+  html[data-season="natal"] .natal-bulb:nth-child(3n) {
+    animation-delay: -2.6s;
+    animation-duration: 3.9s;
+  }
+}
+
+@keyframes natalTwinkle {
+  0%, 100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (max-width: 520px) {
+  html[data-season="natal"] .natal-bulb:nth-child(n + 9) {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Pacote 2 — Identidade Natalina e Microinterações
+   ========================================================================== */
+
+/* 1. Gorro de Papai Noel minimalista sobreposto ao canto do ícone B */
+html[data-season="natal"] .natal-hat {
+  display: block;
+  position: absolute;
+  width: 24px;
+  height: 19px;
+  top: -8px;
+  left: -6px;
+  transform: rotate(-16deg);
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 1.5px 2px rgba(24, 20, 38, 0.24));
+}
+
+html[data-season="natal"] .brand-mark-wrap.is-sm .natal-hat {
+  width: 20px;
+  height: 16px;
+  top: -7px;
+  left: -5px;
+}
+
+/* 2. Selo complementar "Edição de Natal" no Hero */
+html[data-season="natal"] .natal-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-pill);
+  background: var(--natal-gold-bg);
+  border: 1px solid var(--natal-gold-border);
+  color: var(--natal-gold-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px -10px var(--natal-glow);
+}
+
+/* 3. QR Code em etiqueta de presente (preservando quiet zone branca intacta) */
+html[data-season="natal"] .qr-download-card {
+  position: relative;
+  border: 1.5px dashed var(--natal-gold-border);
+  background:
+    linear-gradient(135deg, var(--natal-gold-bg), transparent 55%),
+    var(--bg);
+  box-shadow: 0 12px 28px -18px var(--natal-glow);
+}
+
+html[data-season="natal"] .qr-download-card .qr-frame {
+  background: #ffffff;
+  padding: 10px;
+  border: 1.5px solid var(--natal-gold-border);
+  box-shadow:
+    0 8px 20px -12px rgba(24, 20, 38, 0.22),
+    0 0 0 3px #ffffff;
+}
+
+html[data-season="natal"] .qr-download-card .qr-kicker {
+  display: none;
+}
+
+html[data-season="natal"] .qr-download-card .qr-copy {
+  padding-right: 1.85rem;
+}
+
+html[data-season="natal"] .natal-qr-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  align-self: flex-start;
+  padding: 0.18rem 0.62rem;
+  margin-bottom: 0.22rem;
+  border-radius: var(--radius-pill);
+  background: var(--natal-gold-bg);
+  border: 1px solid var(--natal-gold-border);
+  color: var(--natal-gold-text);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+html[data-season="natal"] .natal-gift-ribbon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--natal-gold-border);
+  color: var(--natal-red);
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: 0 4px 12px -6px var(--natal-glow);
+}
+
+@media (max-width: 520px) {
+  html[data-season="natal"] .qr-download-card {
+    padding-top: 1.15rem;
+  }
+
+  html[data-season="natal"] .natal-gift-ribbon {
+    top: 8px;
+    right: 8px;
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* 4. Comparador Claro ↔ Midnight Purple com toque sazonal */
+html[data-season="natal"] .compare-badge {
+  border: 1px solid var(--natal-gold-border);
+}
+
+/* 5. Spotlight dos cards com halo dourado/turquesa */
+html[data-season="natal"] .mosaic-card::before,
+html[data-season="natal"] .showcase-card::before,
+html[data-season="natal"] .step-card::before,
+html[data-season="natal"] .update-card::before,
+html[data-season="natal"] .download-box::before,
+html[data-season="natal"] .qr-download-card::before,
+html[data-season="natal"] .install-steps-card::before,
+html[data-season="natal"] .accordion details::before {
+  background: var(--natal-spotlight);
+}
+
+/* 6. Faixa marquee de plataformas com separador simples de floco de neve */
+html[data-season="natal"] .marquee-group {
+  gap: 1.55rem;
+  padding-right: 1.55rem;
+}
+
+html[data-season="natal"] .marquee-group li {
+  position: relative;
+}
+
+html[data-season="natal"] .marquee-group li::after {
+  content: "❄";
+  content: "❄" / "";
+  position: absolute;
+  right: -1.06rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.72rem;
+  line-height: 1;
+  color: var(--natal-gold-text);
+  opacity: 0.76;
+  pointer-events: none;
+}
+
+/* 7. #atualizacoes — mini selo "Edição especial" no card mais recente */
+html[data-season="natal"] .update-card.is-latest {
+  border-color: color-mix(in oklab, var(--accent) 68%, var(--natal-gold));
+}
+
+html[data-season="natal"] .natal-update-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.22rem 0.65rem;
+  border-radius: var(--radius-pill);
+  background: var(--natal-gold-bg);
+  color: var(--natal-gold-text);
+  border: 1px solid var(--natal-gold-border);
+}
+
+/* ==========================================================================
+   Acessibilidade: Forced Colors (Alto Contraste)
+   ========================================================================== */
+@media (forced-colors: active) {
+  html[data-season="natal"] .natal-snow-canvas,
+  html[data-season="natal"] .natal-pill-lights {
+    display: none;
+  }
+
+  html[data-season="natal"] .natal-hero-badge,
+  html[data-season="natal"] .natal-update-badge,
+  html[data-season="natal"] .natal-qr-tag,
+  .natal-toggle {
+    border: 1px solid ButtonBorder;
+    color: CanvasText;
+    background: Canvas;
+  }
+}
