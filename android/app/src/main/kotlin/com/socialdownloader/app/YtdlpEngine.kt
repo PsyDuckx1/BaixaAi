@@ -17,7 +17,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -54,15 +56,27 @@ object YtdlpEngine {
     private const val UPDATE_SUCCESS_INTERVAL_MS = 24L * 60L * 60L * 1000L
     private const val UPDATE_RETRY_INTERVAL_MS = 60L * 60L * 1000L
     private const val RECOVERY_UPDATE_COOLDOWN_MS = 10L * 60L * 1000L
+    private const val RESOLVED_URL_CACHE_TTL_MS = 10L * 60L * 1000L
+    private const val RESOLVED_URL_CACHE_MAX_ENTRIES = 64
+    private const val CONCURRENT_FRAGMENTS = 4
     private const val REDIRECT_TIMEOUT_MS = 8_000
     private const val MOBILE_BROWSER_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    private data class CachedResolvedUrl(
+        val resolvedUrl: String,
+        val expiresAtMs: Long,
+    )
 
     @Volatile
     private var initialized = false
     private val initLock = Any()
     private val updateLock = Any()
     private val updateInProgress = AtomicBoolean(false)
+    private val resolvedUrlCache = ConcurrentHashMap<String, CachedResolvedUrl>()
+    private val backgroundUpdateExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "baixaai-ytdlp-bg-update").apply { isDaemon = true }
+    }
     private const val MP4_EPOCH_OFFSET_SECONDS = 2_082_844_800L
     private const val FFMPEG_REMUX_TIMEOUT_SECONDS = 25L
 
@@ -164,6 +178,24 @@ object YtdlpEngine {
             }
         } finally {
             updateInProgress.set(false)
+        }
+    }
+
+    fun triggerBackgroundUpdateIfNeeded(context: Context) {
+        if (updateInProgress.get()) return
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val lastSuccess = prefs.getLong(KEY_LAST_UPDATE_SUCCESS_MS, 0L)
+        if (lastSuccess > 0L && now - lastSuccess < UPDATE_SUCCESS_INTERVAL_MS) {
+            return
+        }
+        val lastAttempt = prefs.getLong(KEY_LAST_UPDATE_ATTEMPT_MS, 0L)
+        if (lastAttempt > 0L && now - lastAttempt < UPDATE_RETRY_INTERVAL_MS) {
+            return
+        }
+        backgroundUpdateExecutor.execute {
+            runCatching { ensureUpdatedIfNeeded(appContext) }
         }
     }
 
@@ -298,7 +330,7 @@ object YtdlpEngine {
         onProgress: (progress: Float, etaSeconds: Long, line: String) -> Unit,
     ): DownloadResult {
         ensureInitialized(context)
-        ensureUpdatedIfNeeded(context)
+        triggerBackgroundUpdateIfNeeded(context)
 
         val workDir = File(context.cacheDir, "ytdlp/$id").apply {
             if (exists()) deleteRecursively()
@@ -399,6 +431,7 @@ object YtdlpEngine {
             addOption("--restrict-filenames")
             addOption("--socket-timeout", "25")
             addOption("--retries", "3")
+            addOption("--concurrent-fragments", CONCURRENT_FRAGMENTS.toString())
             if (useMobileUserAgent) {
                 addOption("--user-agent", MOBILE_BROWSER_USER_AGENT)
             }
@@ -473,7 +506,13 @@ object YtdlpEngine {
             return sanitized
         }
 
-        return runCatching {
+        val now = System.currentTimeMillis()
+        val cached = resolvedUrlCache[sanitized]
+        if (cached != null && cached.expiresAtMs > now) {
+            return cached.resolvedUrl
+        }
+
+        val resolvedResult = runCatching {
             var currentUrl = sanitized
             var redirects = 0
             while (redirects < 5) {
@@ -521,6 +560,20 @@ object YtdlpEngine {
             Log.w(TAG, "Não foi possível expandir link curto do TikTok; usando URL original.", error)
             sanitized
         }
+
+        if (resolvedResult != sanitized) {
+            if (resolvedUrlCache.size >= RESOLVED_URL_CACHE_MAX_ENTRIES) {
+                resolvedUrlCache.entries.removeIf { it.value.expiresAtMs <= now }
+                if (resolvedUrlCache.size >= RESOLVED_URL_CACHE_MAX_ENTRIES) {
+                    resolvedUrlCache.clear()
+                }
+            }
+            resolvedUrlCache[sanitized] = CachedResolvedUrl(
+                resolvedUrl = resolvedResult,
+                expiresAtMs = now + RESOLVED_URL_CACHE_TTL_MS,
+            )
+        }
+        return resolvedResult
     }
 
     private fun buildRecoveryFallbackUrl(
@@ -541,9 +594,11 @@ object YtdlpEngine {
     }
 
     /**
-     * Reescreve o metadado interno `creation_time` do vídeo para a data/hora do download
-     * sem reencodar (`-c copy`), garantindo que Galeria e WhatsApp exibam o vídeo no topo.
-     * Caso o remux rápido via FFmpeg falhe, aplica fallback direto nos átomos MP4 (`mvhd`/`tkhd`/`mdhd`).
+     * Atualiza o metadado interno `creation_time` do vídeo para a data/hora do download,
+     * garantindo que Galeria e WhatsApp exibam o vídeo no topo.
+     * Para MP4/M4V/MOV tenta primeiro patch in-place nos átomos (`mvhd`/`tkhd`/`mdhd`),
+     * evitando reescrever o arquivo inteiro em disco; só recorre ao remux via FFmpeg como fallback
+     * ou para containers não-MP4 (MKV/WebM).
      */
     private fun refreshVideoMetadataTimestamp(
         context: Context,
@@ -551,25 +606,30 @@ object YtdlpEngine {
         timestampMs: Long,
     ): File {
         val ext = videoFile.extension.lowercase(Locale.US)
-        val isRemuxableVideo = ext in setOf("mp4", "m4v", "mov", "mkv", "webm")
+        val isMp4Family = ext in setOf("mp4", "m4v", "mov")
+        val isRemuxableVideo = isMp4Family || ext in setOf("mkv", "webm")
         if (!isRemuxableVideo || !videoFile.exists()) {
             videoFile.setLastModified(timestampMs)
             return videoFile
         }
 
-        val remuxed = runCatching {
-            remuxVideoCreationTimeWithFfmpeg(context, videoFile, timestampMs)
-        }.getOrElse { error ->
-            Log.w(TAG, "Remux FFmpeg para atualizar data falhou; usando fallback MP4.", error)
-            false
+        if (isMp4Family) {
+            val patchedInPlace = runCatching {
+                patchMp4CreationTimeInPlace(videoFile, timestampMs)
+            }.getOrElse { error ->
+                Log.w(TAG, "Patch MP4 in-place falhou; usando fallback FFmpeg.", error)
+                false
+            }
+            if (patchedInPlace) {
+                videoFile.setLastModified(timestampMs)
+                return videoFile
+            }
         }
 
-        if (!remuxed && ext in setOf("mp4", "m4v", "mov")) {
-            runCatching {
-                patchMp4CreationTimeInPlace(videoFile, timestampMs)
-            }.onFailure { error ->
-                Log.w(TAG, "Fallback de patch MP4 falhou.", error)
-            }
+        runCatching {
+            remuxVideoCreationTimeWithFfmpeg(context, videoFile, timestampMs)
+        }.onFailure { error ->
+            Log.w(TAG, "Remux FFmpeg para atualizar data falhou.", error)
         }
 
         videoFile.setLastModified(timestampMs)
@@ -668,10 +728,10 @@ object YtdlpEngine {
         }
     }
 
-    private fun patchMp4CreationTimeInPlace(file: File, timestampMs: Long) {
+    private fun patchMp4CreationTimeInPlace(file: File, timestampMs: Long): Boolean {
         val mp4EpochSec = (timestampMs / 1000L) + MP4_EPOCH_OFFSET_SECONDS
         RandomAccessFile(file, "rw").use { raf ->
-            patchMp4Boxes(raf, 0L, raf.length(), mp4EpochSec)
+            return patchMp4Boxes(raf, 0L, raf.length(), mp4EpochSec) > 0
         }
     }
 
@@ -680,7 +740,8 @@ object YtdlpEngine {
         start: Long,
         end: Long,
         mp4EpochSec: Long,
-    ) {
+    ): Int {
+        var patchedCount = 0
         var pos = start
         val typeBytes = ByteArray(4)
         while (pos + 8L <= end) {
@@ -693,7 +754,7 @@ object YtdlpEngine {
             val boxSize = when (rawSize) {
                 0L -> end - pos
                 1L -> {
-                    if (pos + 16L > end) return
+                    if (pos + 16L > end) return patchedCount
                     headerSize = 16L
                     raf.readLong()
                 }
@@ -701,7 +762,7 @@ object YtdlpEngine {
             }
 
             if (boxSize < headerSize || pos + boxSize > end) {
-                return
+                return patchedCount
             }
 
             val payloadStart = pos + headerSize
@@ -710,7 +771,7 @@ object YtdlpEngine {
 
             when (boxType) {
                 "moov", "trak", "mdia" -> {
-                    patchMp4Boxes(raf, payloadStart, payloadEnd, mp4EpochSec)
+                    patchedCount += patchMp4Boxes(raf, payloadStart, payloadEnd, mp4EpochSec)
                 }
                 "mvhd", "tkhd", "mdhd" -> {
                     if (payloadSize >= 12L) {
@@ -720,10 +781,12 @@ object YtdlpEngine {
                             raf.seek(payloadStart + 4L)
                             raf.writeInt(mp4EpochSec.toInt())
                             raf.writeInt(mp4EpochSec.toInt())
+                            patchedCount++
                         } else if (version == 1 && payloadSize >= 20L) {
                             raf.seek(payloadStart + 4L)
                             raf.writeLong(mp4EpochSec)
                             raf.writeLong(mp4EpochSec)
+                            patchedCount++
                         }
                     }
                 }
@@ -731,5 +794,6 @@ object YtdlpEngine {
 
             pos = payloadEnd
         }
+        return patchedCount
     }
 }

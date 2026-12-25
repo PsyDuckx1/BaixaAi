@@ -39,6 +39,7 @@ class MainActivity : FlutterActivity() {
         applySystemBarTheme(initialTokens)
         scheduleExpiredTempCleanup()
         scheduleUpdateCacheCleanup()
+        scheduleEngineWarmup()
     }
 
     override fun onResume() {
@@ -73,6 +74,12 @@ class MainActivity : FlutterActivity() {
     private fun scheduleUpdateCacheCleanup() {
         updateExecutor.execute {
             runCatching { AppUpdater.cleanupUpdateCache(applicationContext) }
+        }
+    }
+
+    private fun scheduleEngineWarmup() {
+        updateExecutor.execute {
+            runCatching { YtdlpEngine.ensureInitialized(applicationContext) }
         }
     }
 
