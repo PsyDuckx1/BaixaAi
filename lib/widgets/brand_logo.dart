@@ -1,16 +1,18 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
-/// Vector brand mark "B Traço Único" in Light and Midnight Purple variants.
+/// Vector brand mark "B Traço Único" — Edição Réveillon 2027.
 ///
-/// Reproduces the official 48x48 SVG geometry (SPEC v1.3):
+/// Reproduces the official 48x48 `docs/favicon.svg` geometry:
 /// - Rounded background (`rx=14`)
-/// - Continuous single-stroke "B" with diagonal linear gradient (34,12 -> 14,36)
+/// - Soft champagne radial halo above the top-right shoulder
+/// - Continuous single-stroke "B" with diagonal champagne -> purple -> teal gradient
 /// - Downward download arrow tip on the left stem in the secondary accent color
-/// - Seasonal Santa hat anchored consistently on the top-right shoulder of "B"
+/// - Two toasting champagne flutes with tilted liquid level, glint cross, and sparkles
 class BrandLogo extends StatelessWidget {
   const BrandLogo({
     super.key,
@@ -22,6 +24,7 @@ class BrandLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTheme.tokensOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = size * (14 / 48);
 
     return Semantics(
@@ -29,12 +32,14 @@ class BrandLogo extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: tokens.logoBackground,
           borderRadius: BorderRadius.circular(radius),
         ),
         child: CustomPaint(
           painter: _SingleStrokeBPainter(
+            isDark: isDark,
             startColor: tokens.logoGradientStart,
             midColor: tokens.logoGradientMid,
             endColor: tokens.logoGradientEnd,
@@ -47,22 +52,48 @@ class BrandLogo extends StatelessWidget {
 
 class _SingleStrokeBPainter extends CustomPainter {
   const _SingleStrokeBPainter({
+    required this.isDark,
     required this.startColor,
     required this.midColor,
     required this.endColor,
   });
 
+  final bool isDark;
   final Color startColor;
   final Color midColor;
   final Color endColor;
 
   static const double _viewBoxSize = 48.0;
+  static const double _degToRad = math.pi / 180.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / _viewBoxSize, size.height / _viewBoxSize);
-    canvas.translate(0, 4);
+
+    // Soft radial champagne glow anchored behind the toasting glasses
+    final glowColor = isDark ? const Color(0xFFF3D89A) : const Color(0xFFD6AE62);
+    final glowPaint = Paint()
+      ..shader = ui.Gradient.radial(
+        const Offset(30.2, 9.4),
+        12.8,
+        [
+          glowColor.withValues(alpha: isDark ? 0.30 : 0.24),
+          glowColor.withValues(alpha: isDark ? 0.075 : 0.06),
+          glowColor.withValues(alpha: 0.0),
+        ],
+        const [0.0, 0.60, 1.0],
+      );
+    canvas.drawCircle(const Offset(30.2, 9.4), 12.8, glowPaint);
+
+    // B Traço Único (shifted slightly down/left to give room for the champagne flutes)
+    final goldStop = isDark ? const Color(0xFFDEC694) : const Color(0xFFB08A48);
+
+    canvas.save();
+    canvas.translate(-0.8, 5.8);
+    canvas.translate(24.0, 23.5);
+    canvas.scale(0.93, 0.93);
+    canvas.translate(-24.0, -23.5);
 
     final strokePaint = Paint()
       ..style = PaintingStyle.stroke
@@ -72,12 +103,10 @@ class _SingleStrokeBPainter extends CustomPainter {
       ..shader = ui.Gradient.linear(
         const Offset(34, 12),
         const Offset(14, 36),
-        [startColor, midColor, endColor],
-        const [0.0, 0.70, 1.0],
+        [goldStop, startColor, midColor, endColor],
+        const [0.0, 0.38, 0.78, 1.0],
       );
 
-    // M23 35H28C31.8 35 34.5 32.5 34.5 29C34.5 25.5 31.8 23 28 23H20.5H27
-    // C30.5 23 33 20.6 33 17.5C33 14.4 30.5 12 27 12H16V35
     final bPath = Path()
       ..moveTo(23, 35)
       ..lineTo(28, 35)
@@ -89,10 +118,8 @@ class _SingleStrokeBPainter extends CustomPainter {
       ..cubicTo(33, 14.4, 30.5, 12, 27, 12)
       ..lineTo(16, 12)
       ..lineTo(16, 35);
-
     canvas.drawPath(bPath, strokePaint);
 
-    // M11.5 30.5L16 35L20.5 30.5
     final arrowPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4.0
@@ -104,94 +131,111 @@ class _SingleStrokeBPainter extends CustomPainter {
       ..moveTo(11.5, 30.5)
       ..lineTo(16, 35)
       ..lineTo(20.5, 30.5);
-
     canvas.drawPath(arrowPath, arrowPaint);
+    canvas.restore();
 
-    // Gorrinho de Natal ancorado no mesmo ponto do ombro superior direito do B
-    _paintSantaHat(canvas);
+    // Two toasting champagne flutes
+    _paintToastingFlutes(canvas);
+
+    // Glint cross + core + champagne sparkle dots
+    final glintColor = isDark ? const Color(0xFFF5CF76) : const Color(0xFF9E6F16);
+    final glintCore = isDark ? const Color(0xFFFFF7DF) : const Color(0xFFFFF5DC);
+    final dotSub = isDark ? const Color(0xFFE4C585) : const Color(0xFFB88934);
+
+    final glintPaint = Paint()
+      ..color = glintColor
+      ..strokeWidth = 0.92
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(const Offset(30.2, 1.45), const Offset(30.2, 5.55), glintPaint);
+    canvas.drawLine(const Offset(28.601, 3.5), const Offset(31.799, 3.5), glintPaint);
+
+    canvas.drawCircle(
+      const Offset(30.2, 3.5),
+      0.58,
+      Paint()..color = glintCore,
+    );
+
+    canvas.drawCircle(
+      const Offset(24.2, 5.0),
+      0.52,
+      Paint()..color = dotSub.withValues(alpha: 0.78),
+    );
+    canvas.drawCircle(
+      const Offset(36.4, 6.8),
+      0.56,
+      Paint()..color = glintColor.withValues(alpha: 0.82),
+    );
+    canvas.drawCircle(
+      const Offset(10.4, 39.2),
+      0.52,
+      Paint()..color = dotSub.withValues(alpha: 0.52),
+    );
+    canvas.drawCircle(
+      const Offset(34.8, 39.6),
+      0.45,
+      Paint()..color = dotSub.withValues(alpha: 0.46),
+    );
 
     canvas.restore();
   }
 
-  void _paintSantaHat(Canvas canvas) {
-    canvas.save();
-    canvas.translate(9, -15.2);
-    canvas.translate(16, 25);
-    canvas.rotate(14 * 3.141592653589793 / 180.0);
-    canvas.scale(0.58, 0.58);
-    canvas.translate(-16, -25);
-
-    final conePath = Path()
-      ..moveTo(5, 24)
-      ..cubicTo(6.5, 14, 13, 5.5, 23, 5.5)
-      ..cubicTo(27, 5.5, 31.5, 8.5, 35.5, 15)
-      ..lineTo(37.5, 19.5)
-      ..lineTo(31.2, 18.2)
-      ..cubicTo(29.2, 14, 26, 11.6, 22, 12.2)
-      ..cubicTo(24.5, 15, 26.2, 19, 26.8, 24)
-      ..close();
-    canvas.drawPath(
-      conePath,
-      Paint()
-        ..color = const Color(0xFFDC2626)
-        ..style = PaintingStyle.fill,
-    );
-
-    final shadowPath = Path()
-      ..moveTo(22, 12.2)
-      ..cubicTo(26, 11.6, 29.2, 14, 31.2, 18.2)
-      ..lineTo(37.5, 19.5)
-      ..lineTo(35.5, 15)
-      ..cubicTo(32.8, 10.5, 29.5, 7.8, 25.5, 6.4)
-      ..cubicTo(27.2, 8.8, 26.8, 11, 22, 12.2)
-      ..close();
-    canvas.drawPath(
-      shadowPath,
-      Paint()
-        ..color = const Color(0xFFB91C1C)
-        ..style = PaintingStyle.fill,
-    );
-
-    final cuffShadow = Path()
-      ..moveTo(5, 24)
-      ..lineTo(26.8, 24)
-      ..lineTo(26.8, 22.4)
-      ..lineTo(5.2, 22.4)
-      ..close();
-    canvas.drawPath(
-      cuffShadow,
-      Paint()
-        ..color = const Color(0x47991B1B)
-        ..style = PaintingStyle.fill,
-    );
-
-    final whiteFill = Paint()
-      ..color = const Color(0xFFF8FAFC)
+  void _paintToastingFlutes(Canvas canvas) {
+    final glassColor = isDark ? const Color(0xFFDEC694) : const Color(0xFFB08A48);
+    final glassFill = Paint()
+      ..color = glassColor.withValues(alpha: isDark ? 0.14 : 0.16)
       ..style = PaintingStyle.fill;
-    final whiteStroke = Paint()
-      ..color = const Color(0xFFCBD5E1)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8;
+    final liquidFill = Paint()
+      ..color = glassColor.withValues(alpha: isDark ? 0.48 : 0.44)
+      ..style = PaintingStyle.fill;
+    final glassStroke = Paint()
+      ..color = glassColor
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
 
-    final brimPath = Path()
-      ..moveTo(4.8, 22.8)
-      ..cubicTo(10, 21.8, 21.8, 21.8, 27.2, 22.8)
-      ..cubicTo(29.2, 23.2, 29.5, 27.2, 27.2, 27.8)
-      ..cubicTo(21.8, 28.8, 10, 28.8, 4.8, 27.8)
-      ..cubicTo(2.6, 27.2, 2.8, 23.2, 4.8, 22.8)
+    final bowlPath = Path()
+      ..moveTo(-1.7, -9.6)
+      ..lineTo(1.7, -9.6)
+      ..lineTo(1.8, -3.6)
+      ..cubicTo(1.8, -1.2, 0.9, -0.1, 0, -0.1)
+      ..cubicTo(-0.9, -0.1, -1.8, -1.2, -1.8, -3.6)
       ..close();
-    canvas.drawPath(brimPath, whiteFill);
-    canvas.drawPath(brimPath, whiteStroke);
 
-    canvas.drawCircle(const Offset(38, 20.8), 4.1, whiteFill);
-    canvas.drawCircle(const Offset(38, 20.8), 4.1, whiteStroke);
+    void drawFlute(double offsetX, double glassDeg, double liquidDeg) {
+      canvas.save();
+      canvas.translate(offsetX, 0);
+      canvas.rotate(glassDeg * _degToRad);
 
+      canvas.drawPath(bowlPath, glassFill);
+
+      canvas.save();
+      canvas.clipPath(bowlPath);
+      canvas.translate(0, -4.5);
+      canvas.rotate(liquidDeg * _degToRad);
+      canvas.translate(0, 4.5);
+      canvas.drawRect(const Rect.fromLTWH(-5, -5.2, 10, 8), liquidFill);
+      canvas.restore();
+
+      canvas.drawPath(bowlPath, glassStroke);
+      canvas.drawLine(const Offset(0, 0), const Offset(0, 4.9), glassStroke);
+      canvas.drawLine(const Offset(-1.95, 5.0), const Offset(1.95, 5.0), glassStroke);
+      canvas.restore();
+    }
+
+    canvas.save();
+    canvas.translate(30.2, 12.2);
+    canvas.scale(0.84, 0.84);
+    drawFlute(-5.15, 19.0, -16.2);
+    drawFlute(5.15, -19.0, 16.2);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _SingleStrokeBPainter oldDelegate) {
-    return oldDelegate.startColor != startColor ||
+    return oldDelegate.isDark != isDark ||
+        oldDelegate.startColor != startColor ||
         oldDelegate.midColor != midColor ||
         oldDelegate.endColor != endColor;
   }

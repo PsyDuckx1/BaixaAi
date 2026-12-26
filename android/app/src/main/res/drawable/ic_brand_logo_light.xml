@@ -8,7 +8,34 @@
     <path
         android:fillColor="#FFEFEAFF"
         android:pathData="M14,0 L34,0 A14,14 0 0,1 48,14 L48,34 A14,14 0 0,1 34,48 L14,48 A14,14 0 0,1 0,34 L0,14 A14,14 0 0,1 14,0 Z" />
-    <group android:translateY="4">
+    <!-- Halo champagne suave atrás das taças -->
+    <path android:pathData="M30.2,-3.4 A12.8,12.8 0 1,1 30.19,-3.4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="30.2"
+                android:centerY="9.4"
+                android:gradientRadius="12.8"
+                android:type="radial">
+                <item
+                    android:color="#3DD6AE62"
+                    android:offset="0.0" />
+                <item
+                    android:color="#0FD6AE62"
+                    android:offset="0.6" />
+                <item
+                    android:color="#00D6AE62"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- B Traço Único (Edição Réveillon 2027) -->
+    <group
+        android:pivotX="24"
+        android:pivotY="23.5"
+        android:scaleX="0.93"
+        android:scaleY="0.93"
+        android:translateX="-0.8"
+        android:translateY="5.8">
         <path
             android:fillColor="#00000000"
             android:pathData="M23,35 H28 C31.8,35 34.5,32.5 34.5,29 C34.5,25.5 31.8,23 28,23 H20.5 H27 C30.5,23 33,20.6 33,17.5 C33,14.4 30.5,12 27,12 H16 V35"
@@ -23,11 +50,14 @@
                     android:startY="12"
                     android:type="linear">
                     <item
-                        android:color="#FF7C5CFF"
+                        android:color="#FFB08A48"
                         android:offset="0.0" />
                     <item
+                        android:color="#FF7C5CFF"
+                        android:offset="0.38" />
+                    <item
                         android:color="#FF5B3BE8"
-                        android:offset="0.7" />
+                        android:offset="0.78" />
                     <item
                         android:color="#FF0D9488"
                         android:offset="1.0" />
@@ -41,35 +71,118 @@
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
             android:strokeWidth="4" />
-        <!-- Gorrinho descansando em cima da barra superior do B (y=10..12) -->
+    </group>
+    <!-- Duas taças de champanhe brindando -->
+    <group
+        android:scaleX="0.84"
+        android:scaleY="0.84"
+        android:translateX="30.2"
+        android:translateY="12.2">
         <group
-            android:pivotX="16"
-            android:pivotY="25"
-            android:rotation="14"
-            android:scaleX="0.58"
-            android:scaleY="0.58"
-            android:translateX="9"
-            android:translateY="-15.2">
+            android:rotation="19"
+            android:translateX="-5.15"
+            android:translateY="0">
             <path
-                android:fillColor="#FFDC2626"
-                android:pathData="M5,24 C6.5,14 13,5.5 23,5.5 C27,5.5 31.5,8.5 35.5,15 L37.5,19.5 L31.2,18.2 C29.2,14 26,11.6 22,12.2 C24.5,15 26.2,19 26.8,24 Z" />
+                android:fillAlpha="0.16"
+                android:fillColor="#FFB08A48"
+                android:pathData="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z" />
+            <group>
+                <clip-path android:pathData="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z" />
+                <group
+                    android:pivotX="0"
+                    android:pivotY="-4.5"
+                    android:rotation="-16.2">
+                    <path
+                        android:fillAlpha="0.44"
+                        android:fillColor="#FFB08A48"
+                        android:pathData="M-5,-5.2 H5 V2.8 H-5 Z" />
+                </group>
+            </group>
             <path
-                android:fillColor="#FFB91C1C"
-                android:pathData="M22,12.2 C26,11.6 29.2,14 31.2,18.2 L37.5,19.5 L35.5,15 C32.8,10.5 29.5,7.8 25.5,6.4 C27.2,8.8 26.8,11 22,12.2 Z" />
+                android:fillColor="#00000000"
+                android:pathData="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z"
+                android:strokeColor="#FFB08A48"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:strokeWidth="1.25" />
             <path
-                android:fillAlpha="0.28"
-                android:fillColor="#FF991B1B"
-                android:pathData="M5,24 H26.8 V22.4 H5.2 Z" />
+                android:fillColor="#00000000"
+                android:pathData="M0,0 L0,4.9"
+                android:strokeColor="#FFB08A48"
+                android:strokeLineCap="round"
+                android:strokeWidth="1.25" />
             <path
-                android:fillColor="#FFF8FAFC"
-                android:pathData="M4.8,22.8 C10,21.8 21.8,21.8 27.2,22.8 C29.2,23.2 29.5,27.2 27.2,27.8 C21.8,28.8 10,28.8 4.8,27.8 C2.6,27.2 2.8,23.2 4.8,22.8 Z"
-                android:strokeColor="#FFCBD5E1"
-                android:strokeWidth="0.8" />
+                android:fillColor="#00000000"
+                android:pathData="M-1.95,5.0 L1.95,5.0"
+                android:strokeColor="#FFB08A48"
+                android:strokeLineCap="round"
+                android:strokeWidth="1.25" />
+        </group>
+        <group
+            android:rotation="-19"
+            android:translateX="5.15"
+            android:translateY="0">
             <path
-                android:fillColor="#FFF8FAFC"
-                android:pathData="M38,16.7 A4.1,4.1 0 1,1 37.99,16.7 Z"
-                android:strokeColor="#FFCBD5E1"
-                android:strokeWidth="0.8" />
+                android:fillAlpha="0.16"
+                android:fillColor="#FFB08A48"
+                android:pathData="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z" />
+            <group>
+                <clip-path android:pathData="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z" />
+                <group
+                    android:pivotX="0"
+                    android:pivotY="-4.5"
+                    android:rotation="16.2">
+                    <path
+                        android:fillAlpha="0.44"
+                        android:fillColor="#FFB08A48"
+                        android:pathData="M-5,-5.2 H5 V2.8 H-5 Z" />
+                </group>
+            </group>
+            <path
+                android:fillColor="#00000000"
+                android:pathData="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z"
+                android:strokeColor="#FFB08A48"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:strokeWidth="1.25" />
+            <path
+                android:fillColor="#00000000"
+                android:pathData="M0,0 L0,4.9"
+                android:strokeColor="#FFB08A48"
+                android:strokeLineCap="round"
+                android:strokeWidth="1.25" />
+            <path
+                android:fillColor="#00000000"
+                android:pathData="M-1.95,5.0 L1.95,5.0"
+                android:strokeColor="#FFB08A48"
+                android:strokeLineCap="round"
+                android:strokeWidth="1.25" />
         </group>
     </group>
+    <!-- Glint em cruz e pontinhos champagne -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M30.2,1.45 L30.2,5.55 M28.601,3.5 L31.799,3.5"
+        android:strokeColor="#FF9E6F16"
+        android:strokeLineCap="round"
+        android:strokeWidth="0.92" />
+    <path
+        android:fillColor="#FFFFF5DC"
+        android:pathData="M30.2,2.92 A0.58,0.58 0 1,1 30.19,2.92 Z" />
+    <path
+        android:fillAlpha="0.78"
+        android:fillColor="#FFB88934"
+        android:pathData="M24.2,4.48 A0.52,0.52 0 1,1 24.19,4.48 Z" />
+    <path
+        android:fillAlpha="0.82"
+        android:fillColor="#FF9E6F16"
+        android:pathData="M36.4,6.24 A0.56,0.56 0 1,1 36.39,6.24 Z" />
+    <path
+        android:fillAlpha="0.52"
+        android:fillColor="#FFB88934"
+        android:pathData="M10.4,38.68 A0.52,0.52 0 1,1 10.39,38.68 Z" />
+    <path
+        android:fillAlpha="0.46"
+        android:fillColor="#FFB88934"
+        android:pathData="M34.8,39.15 A0.45,0.45 0 1,1 34.79,39.15 Z" />
 </vector>
