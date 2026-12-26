@@ -1,38 +1,98 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
   <style>
     .bg { fill: #EFEAFF; }
     .arrow { stroke: #0D9488; }
-    .grad-start { stop-color: #7C5CFF; }
-    .grad-mid { stop-color: #5B3BE8; }
-    .grad-end { stop-color: #0D9488; }
+    .b-stop-0 { stop-color: #B08A48; }
+    .b-stop-1 { stop-color: #7C5CFF; }
+    .b-stop-2 { stop-color: #5B3BE8; }
+    .b-stop-3 { stop-color: #0D9488; }
+    .glow-stop-0 { stop-color: #D6AE62; stop-opacity: 0.24; }
+    .glow-stop-1 { stop-color: #D6AE62; stop-opacity: 0.06; }
+    .glow-stop-2 { stop-color: #D6AE62; stop-opacity: 0; }
+    .glass-fill { fill: #B08A48; fill-opacity: 0.16; }
+    .liquid-fill { fill: #B08A48; fill-opacity: 0.44; }
+    .glass-stroke { stroke: #B08A48; }
+    .glint-stroke { stroke: #9E6F16; }
+    .glint-core { fill: #FFF5DC; }
+    .dot-main { fill: #9E6F16; }
+    .dot-sub { fill: #B88934; }
     @media (prefers-color-scheme: dark) {
       .bg { fill: #1A132B; }
       .arrow { stroke: #2EE6D6; }
-      .grad-start { stop-color: #8A6EFF; }
-      .grad-mid { stop-color: #7C5CFF; }
-      .grad-end { stop-color: #2EE6D6; }
+      .b-stop-0 { stop-color: #DEC694; }
+      .b-stop-1 { stop-color: #8A6EFF; }
+      .b-stop-2 { stop-color: #7C5CFF; }
+      .b-stop-3 { stop-color: #2EE6D6; }
+      .glow-stop-0 { stop-color: #F3D89A; stop-opacity: 0.30; }
+      .glow-stop-1 { stop-color: #F3D89A; stop-opacity: 0.075; }
+      .glow-stop-2 { stop-color: #F3D89A; stop-opacity: 0; }
+      .glass-fill { fill: #DEC694; fill-opacity: 0.14; }
+      .liquid-fill { fill: #DEC694; fill-opacity: 0.48; }
+      .glass-stroke { stroke: #DEC694; }
+      .glint-stroke { stroke: #F5CF76; }
+      .glint-core { fill: #FFF7DF; }
+      .dot-main { fill: #F5CF76; }
+      .dot-sub { fill: #E4C585; }
     }
   </style>
   <defs>
-    <linearGradient id="b-grad" x1="34" y1="12" x2="14" y2="36" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" class="grad-start"/>
-      <stop offset="70%" class="grad-mid"/>
-      <stop offset="100%" class="grad-end"/>
+    <clipPath id="fav-rx">
+      <rect width="48" height="48" rx="14"/>
+    </clipPath>
+    <linearGradient id="fav-b-grad" x1="34" y1="12" x2="14" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="b-stop-0"/>
+      <stop offset="38%" class="b-stop-1"/>
+      <stop offset="78%" class="b-stop-2"/>
+      <stop offset="100%" class="b-stop-3"/>
     </linearGradient>
+    <radialGradient id="fav-glow" cx="30.2" cy="9.4" r="12.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="glow-stop-0"/>
+      <stop offset="60%" class="glow-stop-1"/>
+      <stop offset="100%" class="glow-stop-2"/>
+    </radialGradient>
+    <clipPath id="fav-bowl">
+      <path d="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z"/>
+    </clipPath>
   </defs>
-  <rect class="bg" width="48" height="48" rx="14"/>
-  <path
-    d="M23 35H28C31.8 35 34.5 32.5 34.5 29C34.5 25.5 31.8 23 28 23H20.5H27C30.5 23 33 20.6 33 17.5C33 14.4 30.5 12 27 12H16V35"
-    stroke="url(#b-grad)"
-    stroke-width="4"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <path
-    class="arrow"
-    d="M11.5 30.5L16 35L20.5 30.5"
-    stroke-width="4"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
+  <g clip-path="url(#fav-rx)">
+    <rect class="bg" width="48" height="48" rx="14"/>
+    <circle cx="30.2" cy="9.4" r="12.8" fill="url(#fav-glow)"/>
+    <g transform="translate(-0.8, 5.8) translate(24,23.5) scale(0.93) translate(-24,-23.5)">
+      <path d="M23,35 H28 C31.8,35 34.5,32.5 34.5,29 C34.5,25.5 31.8,23 28,23 H20.5 H27 C30.5,23 33,20.6 33,17.5 C33,14.4 30.5,12 27,12 H16 V35" fill="none" stroke="url(#fav-b-grad)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path class="arrow" d="M11.5,30.5 L16,35 L20.5,30.5" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(30.2, 12.2) scale(0.84)">
+      <g transform="translate(-5.15, 0) rotate(19)">
+        <path class="glass-fill" d="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z"/>
+        <g clip-path="url(#fav-bowl)">
+          <g transform="rotate(-16.2, 0, -4.5)">
+            <rect class="liquid-fill" x="-5" y="-5.2" width="10" height="8"/>
+          </g>
+        </g>
+        <path class="glass-stroke" d="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z" fill="none" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"/>
+        <line class="glass-stroke" x1="0" y1="0" x2="0" y2="4.9" stroke-width="1.25" stroke-linecap="round"/>
+        <line class="glass-stroke" x1="-1.95" y1="5.0" x2="1.95" y2="5.0" stroke-width="1.25" stroke-linecap="round"/>
+      </g>
+      <g transform="translate(5.15, 0) rotate(-19)">
+        <path class="glass-fill" d="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z"/>
+        <g clip-path="url(#fav-bowl)">
+          <g transform="rotate(16.2, 0, -4.5)">
+            <rect class="liquid-fill" x="-5" y="-5.2" width="10" height="8"/>
+          </g>
+        </g>
+        <path class="glass-stroke" d="M-1.7,-9.6 L1.7,-9.6 L1.8,-3.6 C1.8,-1.2 0.9,-0.1 0,-0.1 C-0.9,-0.1 -1.8,-1.2 -1.8,-3.6 Z" fill="none" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"/>
+        <line class="glass-stroke" x1="0" y1="0" x2="0" y2="4.9" stroke-width="1.25" stroke-linecap="round"/>
+        <line class="glass-stroke" x1="-1.95" y1="5.0" x2="1.95" y2="5.0" stroke-width="1.25" stroke-linecap="round"/>
+      </g>
+    </g>
+    <g class="glint-stroke" stroke-width="0.92" stroke-linecap="round">
+      <line x1="30.2" y1="1.45" x2="30.2" y2="5.55"/>
+      <line x1="28.601" y1="3.5" x2="31.799" y2="3.5"/>
+    </g>
+    <circle class="glint-core" cx="30.2" cy="3.5" r="0.58"/>
+    <circle class="dot-sub" cx="24.2" cy="5.0" r="0.52" fill-opacity="0.78"/>
+    <circle class="dot-main" cx="36.4" cy="6.8" r="0.56" fill-opacity="0.82"/>
+    <circle class="dot-sub" cx="10.4" cy="39.2" r="0.52" fill-opacity="0.52"/>
+    <circle class="dot-sub" cx="34.8" cy="39.6" r="0.45" fill-opacity="0.46"/>
+  </g>
 </svg>

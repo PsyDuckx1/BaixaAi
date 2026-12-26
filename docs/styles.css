@@ -969,19 +969,12 @@ code {
   white-space: nowrap;
 }
 
-.plat-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.plat-icon {
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
+  color: var(--accent);
 }
-
-.plat-dot.is-red { background: #ef4444; }
-.plat-dot.is-pink { background: #ec4899; }
-.plat-dot.is-teal { background: var(--accent-secondary); }
-.plat-dot.is-purple { background: var(--accent); }
-.plat-dot.is-blue { background: #3b82f6; }
-.plat-dot.is-orange { background: #f97316; }
 
 /* Sections */
 .section {
@@ -1072,11 +1065,18 @@ code {
   display: flex;
   gap: 1.35rem;
   overflow-x: auto;
-  scroll-snap-type: x mandatory;
+  scroll-snap-type: x proximity;
   overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
   scrollbar-width: none;
   padding: 20px 6px 24px;
   margin-inline: -6px;
+}
+
+@media (min-width: 680px) {
+  .carousel-track {
+    scroll-snap-type: x mandatory;
+  }
 }
 
 .carousel-track::-webkit-scrollbar {
@@ -1136,6 +1136,18 @@ code {
   justify-content: center;
   overflow: hidden;
   border: 1px solid var(--border);
+  touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.showcase-device img {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 
 .showcase-device {
@@ -1464,10 +1476,11 @@ code {
 .cleaner-url {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.82rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.45;
   flex: 1 1 200px;
+  min-width: 0;
 }
 
 .url-clean {
@@ -1476,18 +1489,30 @@ code {
 }
 
 .url-junk {
-  display: inline-block;
-  vertical-align: bottom;
+  display: inline;
   color: #dc2626;
-  max-width: 260px;
-  overflow: hidden;
-  transition: max-width 0.42s ease, opacity 0.35s ease;
+  font-weight: 600;
+  transition: opacity 0.28s ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .url-junk {
+    color: #f87171;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .url-junk {
+  color: #f87171;
 }
 
 .link-cleaner-demo.is-cleaned .url-junk {
+  display: inline-block;
+  vertical-align: bottom;
   text-decoration: line-through;
   opacity: 0;
   max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .cleaner-btn {
@@ -1984,7 +2009,11 @@ code {
 }
 
 .accordion summary:hover {
-  background: var(--elevated);
+  background: transparent;
+}
+
+.accordion details:hover {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
 }
 
 .accordion details::details-content {
