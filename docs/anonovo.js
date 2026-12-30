@@ -93,6 +93,28 @@
   let lastFrame = 0;
   let autoLaunchTimer = 0;
   let celebratedMidnight = false;
+  let lastCanvasW = 0;
+  let lastCanvasH = 0;
+  let lastCanvasDpr = 0;
+  const pendingTimers = new Set();
+
+  function scheduleTimeout(fn, delay) {
+    const id = setTimeout(() => {
+      pendingTimers.delete(id);
+      fn();
+    }, delay);
+    pendingTimers.add(id);
+    return id;
+  }
+
+  function clearPendingTimers() {
+    for (const id of pendingTimers) clearTimeout(id);
+    pendingTimers.clear();
+  }
+
+  function maxSparksLimit() {
+    return window.innerWidth < 640 ? 180 : 280;
+  }
 
   const DARK_PALETTES = [
     ["#FFE7A3", "#F7D06B", "#FFFFFF"], // Ouro champagne
@@ -138,17 +160,25 @@
     };
   }
 
-  function resizeCanvas() {
+  function resizeCanvas(force = false) {
     if (!canvas || !ctx) return;
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
 
+    // CRITICAL: never reallocate the full-screen GPU backing buffer unless size/DPR actually changed
+    if (!force && w === lastCanvasW && h === lastCanvasH && dpr === lastCanvasDpr) {
+      return;
+    }
+
+    lastCanvasW = w;
+    lastCanvasH = h;
+    lastCanvasDpr = dpr;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const targetMotes = w < 640 ? 22 : w < 1100 ? 34 : 46;
+    const targetMotes = w < 640 ? 20 : w < 1100 ? 30 : 40;
     if (motes.length === 0) {
       motes = Array.from({ length: targetMotes }, () => createMote(w, h, true));
     } else if (motes.length < targetMotes) {
@@ -160,49 +190,38 @@
 
   function clearCanvas() {
     if (!canvas || !ctx) return;
-    ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.restore();
+    if (lastCanvasDpr > 0) ctx.setTransform(lastCanvasDpr, 0, 0, lastCanvasDpr, 0, 0);
   }
 
   function stopCanvas() {
+    clearPendingTimers();
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
     lastFrame = 0;
-    rockets = [];
-    sparks = [];
+    rockets.length = 0;
+    sparks.length = 0;
     clearCanvas();
   }
 
-  function hexToRgba(hex, a) {
-    const clean = hex.replace("#", "");
-    const n = parseInt(clean, 16);
-    const r = (n >> 16) & 255;
-    const g = (n >> 8) & 255;
-    const b = n & 255;
-    return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
-  }
-
   function drawFourPointStar(x, y, outerR, color, alpha) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = hexToRgba(color, alpha);
     const innerR = outerR * 0.34;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(0, -outerR);
-    ctx.lineTo(innerR, -innerR);
-    ctx.lineTo(outerR, 0);
-    ctx.lineTo(innerR, innerR);
-    ctx.lineTo(0, outerR);
-    ctx.lineTo(-innerR, innerR);
-    ctx.lineTo(-outerR, 0);
-    ctx.lineTo(-innerR, -innerR);
+    ctx.moveTo(x, y - outerR);
+    ctx.lineTo(x + innerR, y - innerR);
+    ctx.lineTo(x + outerR, y);
+    ctx.lineTo(x + innerR, y + innerR);
+    ctx.lineTo(x, y + outerR);
+    ctx.lineTo(x - innerR, y + innerR);
+    ctx.lineTo(x - outerR, y);
+    ctx.lineTo(x - innerR, y - innerR);
     ctx.closePath();
     ctx.fill();
-    ctx.restore();
   }
 
   function explode(x, y, styleOverride = null) {
@@ -211,7 +230,7 @@
     const style = styleOverride || pick(["chrysanthemum", "willow", "double", "starburst"]);
     const baseCap = window.innerWidth < 640 ? 0.68 : 1;
 
-    if (sparks.length > 420) return;
+    if (sparks.length > maxSparksLimit()) return;
 
     if (style === "double") {
       // Anel externo + núcleo champagne
@@ -342,10 +361,13 @@
   function launchRocket(targetX, targetY, instant = false) {
     if (!isSeasonActive() || reducedMotionQuery.matches) return;
     ensureCanvas();
-    resizeCanvas();
+    if (lastCanvasW === 0) resizeCanvas();
 
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    // Prevent runaway rocket buildup after long sessions or rapid clicks
+    if (rockets.length > 10) return;
+
+    const w = lastCanvasW || window.innerWidth;
+    const h = lastCanvasH || window.innerHeight;
     const tx = targetX ?? w * (0.12 + Math.random() * 0.76);
     const ty = targetY ?? h * (0.13 + Math.random() * 0.34);
 
@@ -365,9 +387,8 @@
     rockets.push({
       x: startX,
       y: startY,
-      px: startX,
-      py: startY,
-      trail: [{ x: startX, y: startY }],
+      trailX: [startX],
+      trailY: [startY],
       vx: (tx - startX) / travelTime,
       vy: (ty - startY) / travelTime,
       t: 0,
@@ -383,8 +404,8 @@
     const w = window.innerWidth;
     const h = window.innerHeight;
     for (let i = 0; i < count; i++) {
-      setTimeout(() => {
-        if (!isSeasonActive() || reducedMotionQuery.matches) return;
+      scheduleTimeout(() => {
+        if (!isSeasonActive() || reducedMotionQuery.matches || document.hidden) return;
         const slot = (i + 0.5) / count;
         const tx = w * (0.1 + slot * 0.8 + (Math.random() - 0.5) * 0.08);
         const ty = h * (0.14 + Math.random() * 0.28);
@@ -408,23 +429,31 @@
     }
     if (!canvas || !ctx) return;
 
+    // Skip heavy canvas draw during circular theme transition for locked 60/120fps
+    if (root.classList.contains("is-theme-switching")) {
+      lastFrame = now;
+      rafId = requestAnimationFrame(render);
+      return;
+    }
+
     const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0.016;
     lastFrame = now;
 
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = lastCanvasW || window.innerWidth;
+    const h = lastCanvasH || window.innerHeight;
     if (w <= 0 || h <= 0) return;
 
+    ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, w, h);
     const dark = isDarkScheme();
 
-    // Lançamento automático com ritmo gostoso (sem ficar grande/chato)
+    // Lançamento automático com ritmo gostoso (sem acumular)
     autoLaunchTimer -= dt;
     if (autoLaunchTimer <= 0) {
-      autoLaunchTimer = 1.2 + Math.random() * 0.95;
+      autoLaunchTimer = 1.45 + Math.random() * 1.1;
       launchRocket();
-      if (Math.random() < 0.22) {
-        setTimeout(() => {
+      if (Math.random() < 0.2) {
+        scheduleTimeout(() => {
           if (isSeasonActive() && !reducedMotionQuery.matches && !document.hidden) {
             launchRocket();
           }
@@ -432,7 +461,8 @@
       }
     }
 
-    // 1. Poeira de champanhe / micro-estrelas subindo sutilmente
+    // 1. Poeira de champanhe / micro-estrelas subindo sutilmente (zero string alloc!)
+    const moteAlphaScale = dark ? 0.82 : 0.42;
     for (let i = 0; i < motes.length; i++) {
       const m = motes[i];
       m.y += m.vy * dt;
@@ -448,7 +478,7 @@
       }
 
       const twinkle = 0.72 + Math.sin(now * 0.0018 + m.phase) * 0.28;
-      const a = m.alpha * twinkle * (dark ? 0.82 : 0.42);
+      const a = m.alpha * twinkle * moteAlphaScale;
       const color = dark
         ? m.tint > 0.62
           ? "#F7D06B"
@@ -464,29 +494,34 @@
       if (m.star) {
         drawFourPointStar(m.x, m.y, m.r * 1.9, color, a);
       } else {
-        ctx.fillStyle = hexToRgba(color, a);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = color;
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // 2. Foguetes subindo com rastro longo e ponta visível nos dois temas
+    // 2. Foguetes subindo com rastro longo e leve (arrays paralelos sem alocar objetos)
+    ctx.lineCap = "round";
+    const sparksCap = maxSparksLimit();
     for (let i = rockets.length - 1; i >= 0; i--) {
       const r = rockets[i];
-      r.px = r.x;
-      r.py = r.y;
       r.x += r.vx * dt;
       r.y += r.vy * dt;
       r.t += dt;
 
-      r.trail.push({ x: r.x, y: r.y });
-      if (r.trail.length > 9) r.trail.shift();
+      r.trailX.push(r.x);
+      r.trailY.push(r.y);
+      if (r.trailX.length > 8) {
+        r.trailX.shift();
+        r.trailY.shift();
+      }
 
       // Fagulhas discretas saindo da cauda enquanto sobe
       r.sparkTimer -= dt;
-      if (r.sparkTimer <= 0 && sparks.length < 420) {
-        r.sparkTimer = 0.045;
+      if (r.sparkTimer <= 0 && sparks.length < sparksCap) {
+        r.sparkTimer = 0.055;
         sparks.push({
           x: r.x + (Math.random() - 0.5) * 2,
           y: r.y + 2,
@@ -497,7 +532,7 @@
           color: r.color,
           size: dark ? 1.15 : 1.4,
           life: 0,
-          maxLife: 0.28 + Math.random() * 0.16,
+          maxLife: 0.26 + Math.random() * 0.14,
           drag: 0.92,
           gravity: 52,
           twinkle: false,
@@ -505,41 +540,48 @@
         });
       }
 
-      // Rastro afilado em múltiplos segmentos
-      ctx.lineCap = "round";
-      for (let j = 1; j < r.trail.length; j++) {
-        const ratio = j / r.trail.length;
-        ctx.strokeStyle = hexToRgba(r.color, ratio * (dark ? 0.85 : 0.92));
-        ctx.lineWidth = (dark ? 2.1 : 2.6) * ratio + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(r.trail[j - 1].x, r.trail[j - 1].y);
-        ctx.lineTo(r.trail[j].x, r.trail[j].y);
-        ctx.stroke();
+      const tLen = r.trailX.length;
+      if (tLen > 1) {
+        ctx.strokeStyle = r.color;
+        for (let j = 1; j < tLen; j++) {
+          const ratio = j / tLen;
+          ctx.globalAlpha = ratio * (dark ? 0.85 : 0.92);
+          ctx.lineWidth = (dark ? 2.1 : 2.6) * ratio + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(r.trailX[j - 1], r.trailY[j - 1]);
+          ctx.lineTo(r.trailX[j], r.trailY[j]);
+          ctx.stroke();
+        }
       }
 
-      // Halo suave + núcleo contrastado (branco no Midnight, colorido no Claro)
-      ctx.fillStyle = hexToRgba(r.color, dark ? 0.35 : 0.28);
+      // Halo suave + núcleo contrastado
+      ctx.globalAlpha = dark ? 0.35 : 0.28;
+      ctx.fillStyle = r.color;
       ctx.beginPath();
       ctx.arc(r.x, r.y, dark ? 5.2 : 5.6, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = hexToRgba(dark ? "#FFFFFF" : r.color, dark ? 0.95 : 1);
+      ctx.globalAlpha = dark ? 0.95 : 1;
+      ctx.fillStyle = dark ? "#FFFFFF" : r.color;
       ctx.beginPath();
       ctx.arc(r.x, r.y, dark ? 2.0 : 2.5, 0, Math.PI * 2);
       ctx.fill();
 
       if (r.t >= r.dur) {
         explode(r.x, r.y);
-        rockets.splice(i, 1);
+        rockets[i] = rockets[rockets.length - 1];
+        rockets.pop();
       }
     }
 
-    // 3. Faíscas das explosões
+    // 3. Faíscas das explosões (swap-and-pop O(1) + globalAlpha sem GC)
+    const sparkAlphaScale = dark ? 0.94 : 0.86;
     for (let i = sparks.length - 1; i >= 0; i--) {
       const s = sparks[i];
       s.life += dt;
       if (s.life >= s.maxLife) {
-        sparks.splice(i, 1);
+        sparks[i] = sparks[sparks.length - 1];
+        sparks.pop();
         continue;
       }
 
@@ -552,30 +594,30 @@
       s.y += s.vy * dt;
 
       const progress = s.life / s.maxLife;
-      let alpha = (1 - progress * progress) * (dark ? 0.94 : 0.86);
+      let alpha = (1 - progress * progress) * sparkAlphaScale;
       if (s.twinkle && progress > 0.45) {
-        // Pulso suave (< 2 ciclos por segundo, dentro de WCAG 2.3.1)
         alpha *= 0.6 + 0.4 * Math.sin(now * 0.008 + i);
       }
 
       if (s.star) {
         drawFourPointStar(s.x, s.y, s.size * (1.28 - progress * 0.4), s.color, alpha);
       } else {
-        ctx.strokeStyle = hexToRgba(s.color, alpha);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = s.color;
         ctx.lineWidth = Math.max(1.2, s.size * (dark ? 1 : 1.18) * (1 - progress * 0.42));
-        ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(s.px, s.py);
         ctx.lineTo(s.x, s.y);
         ctx.stroke();
 
-        ctx.fillStyle = hexToRgba(s.color, alpha);
+        ctx.fillStyle = s.color;
         ctx.beginPath();
         ctx.arc(s.x, s.y, Math.max(0.85, s.size * (dark ? 0.48 : 0.58)), 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
+    ctx.globalAlpha = 1;
     rafId = requestAnimationFrame(render);
   }
 
@@ -840,11 +882,14 @@
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      clearPendingTimers();
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;
         lastFrame = 0;
       }
+      rockets.length = 0;
+      sparks.length = 0;
     } else {
       updateCanvasLifecycle();
     }

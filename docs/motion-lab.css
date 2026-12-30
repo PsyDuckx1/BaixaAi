@@ -1,0 +1,616 @@
+/* =========================================================
+   BaixaAí — Motion Lab (camada experimental isolada)
+   Ativado por padrão em BaixaAiSiteTestes/.
+   Toggle ao vivo: html.motion-lab-off desliga os efeitos.
+   Respeita prefers-reduced-motion.
+   ========================================================= */
+
+:root {
+  --ml-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ml-spring: cubic-bezier(0.34, 1.38, 0.56, 1);
+  --ml-sheen: rgba(255, 255, 255, 0.24);
+  --ml-glider-bg: rgba(124, 92, 255, 0.13);
+  --ml-glider-border: rgba(124, 92, 255, 0.26);
+  --ml-ring-glow: rgba(124, 92, 255, 0.22);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  --ml-sheen: rgba(255, 255, 255, 0.16);
+  --ml-glider-bg: rgba(155, 130, 255, 0.2);
+  --ml-glider-border: rgba(186, 168, 255, 0.34);
+  --ml-ring-glow: rgba(155, 130, 255, 0.32);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    --ml-sheen: rgba(255, 255, 255, 0.16);
+    --ml-glider-bg: rgba(155, 130, 255, 0.2);
+    --ml-glider-border: rgba(186, 168, 255, 0.34);
+    --ml-ring-glow: rgba(155, 130, 255, 0.32);
+  }
+}
+
+/* 1. Ultra-smooth 60/120fps Circular View Transition for Theme Toggle */
+html.is-theme-switching *,
+html.is-theme-switching *::before,
+html.is-theme-switching *::after {
+  transition: none !important;
+  animation-play-state: paused !important;
+}
+
+::view-transition-group(root) {
+  animation-duration: 0s;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  will-change: clip-path;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  animation: mlThemeReveal 0.42s var(--ml-ease-out) both;
+}
+
+@keyframes mlThemeReveal {
+  from {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
+/* 2. Floating Pill — subtle glass rim + sliding active glider */
+html:not(.motion-lab-off) .floating-pill {
+  box-shadow:
+    var(--shadow-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.04);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) html:not(.motion-lab-off) .floating-pill {
+  box-shadow:
+    var(--shadow-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+html:not(.motion-lab-off) .pill-links {
+  position: relative;
+  isolation: isolate;
+}
+
+html:not(.motion-lab-off) .pill-links a {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  transition: color 0.2s var(--ml-ease-out), background-color 0.18s ease;
+}
+
+/* Ghost hover ONLY — active glider stays locked to current section */
+html:not(.motion-lab-off) .pill-links a:not([aria-current="location"]):hover {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-primary);
+}
+
+html:not(.motion-lab-off) .pill-links a[aria-current="location"] {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.pill-glider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--ml-glider-bg);
+  border: 1px solid var(--ml-glider-border);
+  box-shadow: 0 4px 14px -6px var(--ml-ring-glow);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+  will-change: transform, width, opacity;
+}
+
+html.motion-lab-off .pill-glider {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pill-glider {
+    transition:
+      transform 0.38s var(--ml-spring),
+      width 0.32s var(--ml-ease-out),
+      opacity 0.2s ease;
+  }
+}
+
+/* 3. Hero Phone Tabs — sliding capsule indicator */
+html:not(.motion-lab-off) .phone-tabs {
+  position: relative;
+  isolation: isolate;
+}
+
+html:not(.motion-lab-off) .phone-tab {
+  position: relative;
+  z-index: 1;
+  transition: color 0.22s var(--ml-ease-out);
+}
+
+html:not(.motion-lab-off) .phone-tab.is-active {
+  background: transparent;
+  color: #ffffff;
+}
+
+.tab-glider {
+  position: absolute;
+  top: 0.26rem;
+  bottom: 0.26rem;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent) 65%, transparent);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
+}
+
+html.motion-lab-off .tab-glider {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab-glider {
+    transition:
+      transform 0.38s var(--ml-spring),
+      width 0.3s var(--ml-ease-out),
+      opacity 0.2s ease;
+  }
+}
+
+/* 4. Hero Ambient Aura + Staggered Entrance Choreography */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-lab-off) .phone-aura {
+    animation: mlAuraFloat 9s ease-in-out infinite alternate;
+    will-change: transform, opacity;
+  }
+
+  html:not(.motion-lab-off) .hero-copy .hero-badges,
+  html:not(.motion-lab-off) .hero-copy h1,
+  html:not(.motion-lab-off) .hero-copy .hero-lead,
+  html:not(.motion-lab-off) .hero-copy .hero-cta,
+  html:not(.motion-lab-off) .hero-copy .hero-metrics,
+  html:not(.motion-lab-off) .hero-visual {
+    animation: mlHeroEnter 0.72s var(--ml-ease-out) both;
+  }
+
+  html:not(.motion-lab-off) .hero-copy .hero-badges { animation-delay: 40ms; }
+  html:not(.motion-lab-off) .hero-copy h1 { animation-delay: 110ms; }
+  html:not(.motion-lab-off) .hero-copy .hero-lead { animation-delay: 180ms; }
+  html:not(.motion-lab-off) .hero-copy .hero-cta { animation-delay: 250ms; }
+  html:not(.motion-lab-off) .hero-copy .hero-metrics { animation-delay: 320ms; }
+  html:not(.motion-lab-off) .hero-visual { animation-delay: 160ms; }
+}
+
+@keyframes mlAuraFloat {
+  0% {
+    transform: translate3d(-8px, 4px, 0) scale(0.96);
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(10px, -12px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes mlHeroEnter {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* 5. Hero Phone 3D Tilt + Dynamic Specular Sheen */
+html:not(.motion-lab-off) .phone-stage {
+  perspective: 1100px;
+}
+
+html:not(.motion-lab-off) .phone-frame {
+  transform-style: preserve-3d;
+  will-change: transform;
+  --rx: 0deg;
+  --ry: 0deg;
+  --py: 0px;
+  --gx: 50%;
+  --gy: 22%;
+  --gloss-o: 0;
+}
+
+html:not(.motion-lab-off) .phone-frame.is-tilting {
+  transition: transform 0.08s linear;
+}
+
+html:not(.motion-lab-off) .phone-screen-stage {
+  position: relative;
+}
+
+.phone-gloss {
+  position: absolute;
+  inset: 0;
+  border-radius: 32px;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(
+    220px circle at var(--gx) var(--gy),
+    var(--ml-sheen),
+    transparent 62%
+  );
+  opacity: var(--gloss-o);
+  transition: opacity 0.28s ease;
+}
+
+html.motion-lab-off .phone-gloss {
+  display: none;
+}
+
+/* Smooth tab fade + micro scale */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-lab-off) .screen-slot.is-active {
+    animation: mlScreenSwap 0.36s var(--ml-ease-out);
+  }
+}
+
+@keyframes mlScreenSwap {
+  from {
+    opacity: 0.3;
+    transform: scale(0.965) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* 6. Magnetic Primary CTA + Specular Sweep */
+html:not(.motion-lab-off) .btn-primary {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.28s var(--ml-spring),
+    box-shadow 0.22s ease,
+    background-color 0.2s ease,
+    filter 0.2s ease;
+}
+
+html:not(.motion-lab-off) .btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.28) 48%,
+    transparent 72%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.65s var(--ml-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html:not(.motion-lab-off) .btn-primary:hover::after {
+    transform: translateX(120%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-lab-off) .btn-primary:active {
+    transform: scale(0.965) !important;
+    transition-duration: 0.1s;
+  }
+}
+
+/* 7. Carousel Depth Effect (CSS Scroll-Driven Animations) */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    html:not(.motion-lab-off) .carousel-track > .showcase-card {
+      animation: mlSlideDepth auto linear both;
+      animation-timeline: view(inline);
+    }
+  }
+}
+
+@keyframes mlSlideDepth {
+  0% {
+    scale: 0.91;
+    opacity: 0.62;
+  }
+  18% {
+    scale: 1;
+    opacity: 1;
+  }
+  82% {
+    scale: 1;
+    opacity: 1;
+  }
+  100% {
+    scale: 0.91;
+    opacity: 0.62;
+  }
+}
+
+/* Soft edge fades on carousel container */
+html:not(.motion-lab-off) .carousel-track {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 22px, black calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 22px, black calc(100% - 22px), transparent 100%);
+}
+
+/* 8. Animated Connector Progress Line in #como-funciona */
+html:not(.motion-lab-off) .steps-grid {
+  position: relative;
+}
+
+.steps-rail {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  html:not(.motion-lab-off) .steps-rail {
+    display: block;
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 38px;
+    height: 3px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--border) 85%, transparent);
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .steps-rail-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--logo-grad-start), var(--accent), var(--logo-grad-end));
+    transform-origin: left center;
+    transform: scaleX(0);
+  }
+
+  html:not(.motion-lab-off) .step-card {
+    position: relative;
+    z-index: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports ((animation-timeline: view()) and (animation-range: entry)) {
+      html:not(.motion-lab-off) .steps-rail-fill {
+        animation: mlDrawRail auto linear both;
+        animation-timeline: view();
+        animation-range: entry 15% cover 58%;
+      }
+    }
+  }
+}
+
+@keyframes mlDrawRail {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* 9. NumberFlow-style Per-Digit Rolling Reel for Countdown */
+.hero-metrics strong,
+.ny-unit strong,
+.ny-reel {
+  font-variant-numeric: tabular-nums;
+}
+
+.ny-unit.has-reel {
+  position: relative;
+}
+
+html:not(.motion-lab-off) .ny-unit.has-reel > strong {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+html.motion-lab-off .ny-reel {
+  display: none;
+}
+
+html[data-season="anonovo"] .ny-unit .ny-reel,
+.ny-reel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.06rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-primary);
+  height: 1.15em;
+  overflow: hidden;
+  user-select: none;
+}
+
+html[data-season="anonovo"] .ny-unit .ny-digit,
+.ny-digit {
+  position: relative;
+  display: inline-block;
+  width: 0.68em;
+  height: 1.15em;
+  line-height: 1.15em;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: center;
+  overflow: hidden;
+}
+
+html[data-season="anonovo"] .ny-unit .ny-d-cur,
+html[data-season="anonovo"] .ny-unit .ny-d-out,
+html[data-season="anonovo"] .ny-unit .ny-d-in,
+.ny-d-cur,
+.ny-d-out,
+.ny-d-in {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  will-change: transform, opacity;
+}
+
+.ny-d-out {
+  position: absolute;
+  inset: 0;
+  animation: mlDigitRollOut 0.36s var(--ml-ease-out) forwards;
+}
+
+.ny-d-in {
+  position: absolute;
+  inset: 0;
+  animation: mlDigitRollIn 0.36s var(--ml-ease-out) both;
+}
+
+@keyframes mlDigitRollOut {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(0, -108%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes mlDigitRollIn {
+  from {
+    transform: translate3d(0, 108%, 0);
+    opacity: 0;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-d-out,
+  .ny-d-in {
+    animation-duration: 0.01s;
+  }
+}
+
+/* 10. Crisp Interactive Cards & Theme Border Accent */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-lab-off) .mosaic-card,
+  html:not(.motion-lab-off) .update-card,
+  html:not(.motion-lab-off) .step-card {
+    transition:
+      transform 0.32s var(--ml-spring),
+      border-color 0.22s ease,
+      box-shadow 0.28s ease;
+  }
+
+  html:not(.motion-lab-off) .update-card:hover,
+  html:not(.motion-lab-off) .step-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 18px 36px -22px var(--ml-ring-glow);
+  }
+}
+
+/* 11. Subtle Link Feedback on Interactive Text Buttons */
+html:not(.motion-lab-off) .btn-ghost {
+  transition:
+    transform 0.22s var(--ml-spring),
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-lab-off) .btn-ghost:active {
+    transform: scale(0.97);
+  }
+}
+
+/* 12. Compositor-only Pulse Ring on Latest Badge (no box-shadow repaints!) */
+html:not(.motion-lab-off) .update-card.is-latest .update-badge:last-child {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.motion-lab-off) .update-card.is-latest .update-badge:last-child::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    pointer-events: none;
+    animation: mlSoftPulseRing 2.8s var(--ml-ease-out) infinite;
+  }
+}
+
+@keyframes mlSoftPulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  70%,
+  100% {
+    transform: scale(1.16, 1.32);
+    opacity: 0;
+  }
+}
+
+/* Isolate repaints on animated containers */
+html:not(.motion-lab-off) .floating-pill,
+html:not(.motion-lab-off) .steps-rail,
+html:not(.motion-lab-off) .ny-reel {
+  contain: layout paint;
+}
+
+/* Keep header nav links and compact CTAs on one crisp line (~1000-1080px) */
+.site-header nav a,
+.site-header .btn,
+.floating-pill .pill-links a,
+.floating-pill .btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) and (min-width: 780px) {
+  .site-header nav {
+    gap: 0.9rem;
+  }
+  .site-header .header-actions {
+    gap: 0.45rem;
+  }
+}

@@ -663,8 +663,14 @@ html[data-season="anonovo"] .floating-pill::before {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html[data-season="anonovo"] .floating-pill::before {
+  html[data-season="anonovo"] .floating-pill-wrap.is-visible .floating-pill::before {
     animation: nyBorderSpin 7s linear infinite;
+  }
+
+  /* Pause decorative champagne bubbles & corner glints when floating pill is hidden */
+  html[data-season="anonovo"] .floating-pill-wrap:not(.is-visible) .ny-pill-bubble,
+  html[data-season="anonovo"] .floating-pill-wrap:not(.is-visible) .ny-corner-glint {
+    animation-play-state: paused;
   }
 }
 
