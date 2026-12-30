@@ -34,6 +34,26 @@
     colorMeta?.setAttribute("content", matchesSystem ? "light dark" : target);
   }
 
+  // Pre-decode hero & already-loaded opposite-theme screenshots on idle (avoids decode hitch on theme flip without wasting mobile data)
+  const predecodeScreens = () => {
+    document.querySelectorAll(".screen-light, .screen-dark").forEach((img) => {
+      if (!(img instanceof HTMLImageElement) || typeof img.decode !== "function") return;
+      if (img.closest("#hero-phone")) {
+        img.loading = "eager";
+        img.decode().catch(() => {});
+      } else if (img.complete && img.naturalWidth > 0) {
+        img.decode().catch(() => {});
+      }
+    });
+  };
+  if ("requestIdleCallback" in window) {
+    requestIdleCallback(predecodeScreens, { timeout: 1800 });
+  } else {
+    setTimeout(predecodeScreens, 900);
+  }
+
+  let activeThemeTransition = null;
+
   document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
     btn.addEventListener(
       "click",
@@ -43,6 +63,13 @@
         }
 
         event.stopImmediatePropagation();
+
+        // Guard against rapid double-clicks piling up transitions
+        if (activeThemeTransition) {
+          try { activeThemeTransition.skipTransition(); } catch (_) {}
+          activeThemeTransition = null;
+        }
+
         const rect = btn.getBoundingClientRect();
         const cx = event.clientX || rect.left + rect.width / 2;
         const cy = event.clientY || rect.top + rect.height / 2;
@@ -51,19 +78,36 @@
           Math.max(cy, window.innerHeight - cy)
         );
 
-        root.style.setProperty("--vt-x", `${cx.toFixed(1)}px`);
-        root.style.setProperty("--vt-y", `${cy.toFixed(1)}px`);
-        root.style.setProperty("--vt-r", `${Math.ceil(maxRadius)}px`);
         root.classList.add("is-theme-switching");
-
         const cleanup = () => {
           root.classList.remove("is-theme-switching");
+          activeThemeTransition = null;
         };
 
         try {
           const transition = document.startViewTransition(() => {
             commitThemeFlip();
           });
+          activeThemeTransition = transition;
+
+          transition.ready
+            .then(() => {
+              root.animate(
+                {
+                  clipPath: [
+                    `circle(0px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`,
+                    `circle(${Math.ceil(maxRadius)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`,
+                  ],
+                },
+                {
+                  duration: 380,
+                  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+                  pseudoElement: "::view-transition-new(root)",
+                }
+              );
+            })
+            .catch(() => {});
+
           transition.finished.then(cleanup, cleanup);
         } catch (_) {
           commitThemeFlip();

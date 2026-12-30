@@ -30,12 +30,35 @@
   }
 }
 
-/* 1. Ultra-smooth 60/120fps Circular View Transition for Theme Toggle */
-html.is-theme-switching *,
-html.is-theme-switching *::before,
-html.is-theme-switching *::after {
-  transition: none !important;
+/* 1. True 60/120fps Circular View Transition for Theme Toggle
+   - Zero wildcard `*` style invalidation
+   - Zero redundant `will-change: clip-path` / `translateZ(0)` on VT pseudo-elements
+   - Pauses only active continuous animations while VT captures/plays */
+html.is-theme-switching .phone-aura,
+html.is-theme-switching .hero h1 .text-gradient,
+html.is-theme-switching .floating-pill::before,
+html.is-theme-switching .ny-pill-bubble,
+html.is-theme-switching .ny-corner-glint,
+html.is-theme-switching .update-card.is-latest .update-badge:last-child::after {
   animation-play-state: paused !important;
+}
+
+/* Remove expensive full-viewport GPU Gaussian blur passes (identical soft glow, 0 blur cost) */
+.hero-glow {
+  filter: none;
+  background:
+    radial-gradient(ellipse 42% 58% at 26% 38%, rgba(124, 92, 255, 0.2), transparent 72%),
+    radial-gradient(ellipse 38% 54% at 78% 44%, rgba(13, 148, 136, 0.16), transparent 70%);
+}
+
+.phone-aura {
+  filter: none;
+  background: radial-gradient(
+    ellipse 62% 58% at 50% 50%,
+    rgba(124, 92, 255, 0.24) 0%,
+    rgba(13, 148, 136, 0.14) 44%,
+    transparent 74%
+  );
 }
 
 ::view-transition-group(root) {
@@ -46,9 +69,6 @@ html.is-theme-switching *::after {
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
-  will-change: clip-path;
-  transform: translateZ(0);
-  backface-visibility: hidden;
 }
 
 ::view-transition-old(root) {
@@ -57,16 +77,6 @@ html.is-theme-switching *::after {
 
 ::view-transition-new(root) {
   z-index: 2;
-  animation: mlThemeReveal 0.42s var(--ml-ease-out) both;
-}
-
-@keyframes mlThemeReveal {
-  from {
-    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
-  }
-  to {
-    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
-  }
 }
 
 /* 2. Floating Pill — subtle glass rim + sliding active glider */
