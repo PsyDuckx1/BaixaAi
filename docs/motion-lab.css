@@ -43,24 +43,6 @@ html.is-theme-switching .update-card.is-latest .update-badge:last-child::after {
   animation-play-state: paused !important;
 }
 
-/* Remove expensive full-viewport GPU Gaussian blur passes (identical soft glow, 0 blur cost) */
-.hero-glow {
-  filter: none;
-  background:
-    radial-gradient(ellipse 42% 58% at 26% 38%, rgba(124, 92, 255, 0.2), transparent 72%),
-    radial-gradient(ellipse 38% 54% at 78% 44%, rgba(13, 148, 136, 0.16), transparent 70%);
-}
-
-.phone-aura {
-  filter: none;
-  background: radial-gradient(
-    ellipse 62% 58% at 50% 50%,
-    rgba(124, 92, 255, 0.24) 0%,
-    rgba(13, 148, 136, 0.14) 44%,
-    transparent 74%
-  );
-}
-
 ::view-transition-group(root) {
   animation-duration: 0s;
 }
